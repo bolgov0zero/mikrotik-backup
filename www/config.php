@@ -960,6 +960,8 @@ function applyCustomTemplate($template, $successCount, $errorCount, $deviceCount
 	$errorBlock = '';
 	if ($errorCount > 0 && !empty($failedDevices) && !empty($errorBlockTemplate)) {
 		$failedList = implode("\n", $failedDevices);
+		// Убираем переносы сразу внутри тегов, чтобы в цитате не было пустых строк сверху и снизу
+		$errorBlockTemplate = preg_replace('~(<(?:blockquote|i|b)>)\R+|\R+(?=</(?:blockquote|i|b)>)~i', '$1', $errorBlockTemplate);
 		$errorBlock = str_replace('{{failed_devices}}', $failedList, $errorBlockTemplate);
 	}
 
