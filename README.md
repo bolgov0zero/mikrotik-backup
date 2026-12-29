@@ -1,67 +1,118 @@
-# MikroTik Backup System
+# MikroTik Backup
 
-<b>MikroTik Backup</b> — это сервис для сбора резервных копий с роутеров MikroTik.<br/>
-Поддерживается Экспорт конфигурации в формате *.rsc и Бинарная резервная копия.<br/>
-Для Экспортных резервных копий поддерживается просмотр конфигурации и поиск в ней.
+Веб-панель для резервного копирования роутеров и коммутаторов MikroTik. Подключается к устройствам по SSH, по расписанию забирает бинарный бэкап и экспорт конфигурации, хранит историю, показывает и сравнивает конфиги, присылает отчёт в Telegram и на почту.
 
+<img src="screenshots/dashboard.png" alt="Главная: сводка по устройствам и журнал событий" width="900">
 
-# Установка MikroTik Backup
+## Возможности
 
-Установить можно как через скрипт, так и вручную через Docker-Compose.
+**Бэкапы**
+- Два файла за один запуск: бинарный `.backup` и текстовый экспорт `.rsc`.
+- Ежедневный запуск в заданное время, массовый бэкап всех устройств по кнопке или бэкап одного устройства.
+- История с фильтрами по устройству, типу и дате, скачивание и удаление файлов.
 
-## 1. Скрипт:
- ```bash
- bash <(wget -qO- https://raw.githubusercontent.com/bolgov0zero/mikrotik-backup/refs/heads/master/backup-install.sh)
- ```
-Скрипт установит Docker/Docker compose, установит саму панель и скрипт backup, для удобного управление панелью(запуск, перезапуск, обновление, завершение).
+**Устройства**
+- Состояние каждого устройства: есть свежий бэкап, устарел или его нет.
+- Проверка подключения и поиск по имени или IP.
+- Версия RouterOS и значок, если доступно обновление. Из панели можно скачать обновление, запланировать апгрейд RouterBOARD firmware и перезагрузить устройство.
 
-После установки в системе создается учетная запись:<br/>
-Логин: admin<br/>
-Пароль: admin<br/>
-***Поменяйте пароль или создайте другую учетную запись.***
+**Просмотр конфигурации**
+- Оглавление по разделам с русскими названиями.
+- Разделы показываются таблицей или подсвеченным текстом, действия firewall выделены своим цветом.
+- Поиск, перенос длинных строк, склейка строк с `\`, копирование и скачивание.
+- Комментарии на кириллице в таблице читаются по-русски.
 
-<img src="screenshots/1.png" alt="Script" width="450" height="300">  <img src="screenshots/2.png" alt="Ads" width="300" height="230">
+**Сравнение**
+- Два экспорта одного устройства рядом или в одну колонку, как diff на GitHub.
+- Неизменённые участки свёрнуты.
 
-## 2. Ручная установка(без скрипта backup):
+**Уведомления и доступ**
+- Отчёт о бэкапе в Telegram и по email (SMTP).
+- Свой шаблон письма, например чтобы принимать его в n8n и пересылать дальше.
+- Несколько пользователей, журнал событий с фильтрами.
+- Тёмная и светлая темы.
 
- - Создаем файл docker-compose.yml
- ```bash
- mkdir backup && cd backup && nano docker-compose.yml
+## Скриншоты
+
+### Устройства
+<img src="screenshots/devices.png" alt="Список устройств с версиями RouterOS и состоянием бэкапов" width="900">
+
+### Бэкапы
+<img src="screenshots/backups.png" alt="История бэкапов" width="900">
+
+### Просмотр конфигурации: таблица
+<img src="screenshots/viewer-table.png" alt="Правила firewall таблицей" width="900">
+
+### Просмотр конфигурации: текст
+<img src="screenshots/viewer-text.png" alt="Конфигурация с подсветкой синтаксиса" width="900">
+
+### Сравнение
+<img src="screenshots/compare.png" alt="Сравнение двух экспортов в две колонки" width="900">
+
+### Настройки (светлая тема)
+<img src="screenshots/settings.png" alt="Расписание, уведомления и пользователи" width="900">
+
+*На скриншотах вымышленные устройства и адреса.*
+
+## Установка
+
+### Скриптом
+
+```bash
+bash <(wget -qO- https://raw.githubusercontent.com/bolgov0zero/mikrotik-backup/refs/heads/master/backup-install.sh)
 ```
 
+Скрипт установит Docker и Docker Compose (если их нет), запустит панель и добавит команду `backup` для управления: запуск, перезапуск, обновление и остановка.
 
-- Вставляем код
+<img src="screenshots/1.png" alt="Результат работы установочного скрипта" width="450">  <img src="screenshots/2.png" alt="Меню команды backup" width="300">
+
+### Вручную через Docker Compose
+
+Создайте папку и файл `docker-compose.yml`:
+
 ```bash
+mkdir backup && cd backup && nano docker-compose.yml
+```
+
+```yaml
 services:
   mikrotik-backup:
-	image: bolgov0zero/mikrotik-backup:latest
-	container_name: mikrotik-backup
-	ports:
-	  - "80:80"
-	volumes:
-	  - backup_data:/var/www/html/backup
-	  - db_data:/var/www/html/db
-	restart: unless-stopped
+    image: bolgov0zero/mikrotik-backup:latest
+    container_name: mikrotik-backup
+    ports:
+      - "80:80"
+    environment:
+      - TZ=Europe/Moscow
+    volumes:
+      - backup_data:/var/www/html/backup
+      - db_data:/var/www/html/db
+    restart: unless-stopped
 
 volumes:
   backup_data:
   db_data:
 ```
 
-- Запускаем
+Запустите:
+
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
-# Скриншоты
+`TZ` задаёт часовой пояс: по нему срабатывает расписание и показывается время в панели.
 
-<img src="screenshots/3.png" alt="" width="800" height="769">
+### Обновление
 
-<img src="screenshots/4.png" alt="" width="800" height="584">
+```bash
+docker compose pull && docker compose up -d
+```
 
-<img src="screenshots/5.png" alt="" width="800" height="706">
+Данные лежат в томах `backup_data` и `db_data` и при обновлении сохраняются. При установке скриптом то же самое делает пункт «Обновить» в команде `backup`.
 
-<img src="screenshots/6.png" alt="" width="600" height="488">
+## Первый вход
 
-<img src="screenshots/7.png" alt="" width="800" height="705">
+Откройте `http://адрес-сервера` и войдите как `admin` с паролем `admin`. При первом входе панель попросит сменить пароль.
 
+Затем добавьте устройства: имя, IP, SSH-порт, логин и пароль. На роутере должен быть включён SSH, а у пользователя должны быть права на создание бэкапа и скачивание файлов.
+
+> Панель работает по HTTP и хранит доступы к вашим устройствам. Держите её во внутренней сети или за прокси с HTTPS.
