@@ -416,7 +416,12 @@ html{margin:0}
 .cv-ln{display:grid;grid-template-columns:54px 3px minmax(0,1fr);column-gap:10px}.cv-n{text-align:right;color:var(--text3)}.cv-t{padding-right:12px;white-space:pre}.wrap .cv-t{white-space:pre-wrap;overflow-wrap:anywhere}
 .cv-ln.sec{position:sticky;top:0;z-index:1;padding:3px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);background:var(--th-bg)}
 .app[data-theme=dark] .cv-ln.sec{background:var(--bg2)}.app .cv-ln.cur{background:var(--accent-soft)}
-.tk-sec{color:var(--accent-t);font-weight:700}.tk-cmd{font-weight:700}.tk-key{color:var(--text3)}.tk-str{color:var(--ok-t)}.tk-ip{color:var(--warn-t)}.tk-com{color:var(--text3);font-style:italic}.tk-bad{color:var(--crit-t);font-weight:700}.tk-good{color:var(--ok-t);font-weight:700}
+.tk-sec{color:var(--accent-t);font-weight:700}.tk-cmd{font-weight:700}.tk-key{color:var(--text3)}.tk-str{color:var(--ok-t)}.tk-ip{color:var(--warn-t)}.tk-com{color:var(--text3);font-style:italic}
+/* цвета действий firewall: метки в таблицах и слова после action= в тексте */
+.app{--violet-t:#6b3fd4;--violet-s:rgba(124,82,232,.11);--teal-t:#0b756e;--teal-s:rgba(13,148,136,.12);--pink-t:#b0286f;--pink-s:rgba(214,51,132,.1)}
+.app[data-theme=dark]{--violet-t:#b9a2ff;--violet-s:rgba(159,122,250,.16);--teal-t:#4fd6c8;--teal-s:rgba(45,196,182,.14);--pink-t:#f593c5;--pink-s:rgba(232,92,164,.15)}
+.b-violet{color:var(--violet-t);background:var(--violet-s)}.b-teal{color:var(--teal-t);background:var(--teal-s)}.b-pink{color:var(--pink-t);background:var(--pink-s)}
+.tk-act{font-weight:700}.tk-ok{color:var(--ok-t)}.tk-crit{color:var(--crit-t)}.tk-info{color:var(--accent-t)}.tk-warn{color:var(--warn-t)}.tk-violet{color:var(--violet-t)}.tk-teal{color:var(--teal-t)}.tk-pink{color:var(--pink-t)}
 .app .tk-hit{border-radius:2px;background:#ffd54a;color:#1b1605}
 .ublocks{flex:1;min-width:0;min-height:0;overflow:auto;padding:0 14px 14px;background:var(--bg)}
 .ub{margin-top:14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow)}

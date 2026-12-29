@@ -16,28 +16,160 @@ window.createConfigViewer = ({ load, copy, openDialog, toast }) => {
 	};
 
 	// ─── Словари ──────────────────────────────────────────────────────────────
-	const TITLES = {
-		'/interface bridge': 'Мосты', '/interface bridge port': 'Порты моста', '/interface bridge vlan': 'VLAN моста',
-		'/interface ethernet': 'Порты', '/interface ethernet switch': 'Коммутатор', '/interface vlan': 'VLAN', '/interface bonding': 'Bonding',
-		'/interface list': 'Списки интерфейсов', '/interface list member': 'Состав списков', '/interface wireguard': 'WireGuard',
-		'/interface wireguard peers': 'Пиры WireGuard', '/interface ipip': 'Туннели IPIP', '/interface gre': 'Туннели GRE', '/interface eoip': 'Туннели EoIP',
-		'/interface wifi': 'Wi-Fi', '/interface wireless': 'Wi-Fi', '/interface pppoe-client': 'PPPoE-клиент',
-		'/ip pool': 'Пулы адресов', '/ip dhcp-server': 'DHCP-сервер', '/ip dhcp-server network': 'Сети DHCP', '/ip dhcp-server lease': 'Аренды DHCP',
-		'/ip dhcp-client': 'DHCP-клиент', '/ip address': 'IP-адреса', '/ip dns': 'DNS', '/ip dns static': 'Записи DNS', '/ip route': 'Маршруты',
-		'/ip service': 'Службы', '/ip neighbor discovery-settings': 'Обнаружение соседей', '/ip ipsec peer': 'IPsec: пиры', '/ip ipsec identity': 'IPsec: ключи',
-		'/ip ipsec policy': 'IPsec: политики', '/ip ipsec proposal': 'IPsec: алгоритмы', '/ip ipsec profile': 'IPsec: профили',
-		'/ip firewall address-list': 'Списки адресов', '/ip firewall filter': 'Фильтр', '/ip firewall nat': 'NAT', '/ip firewall mangle': 'Mangle',
-		'/ip firewall raw': 'Raw', '/ip firewall service-port': 'Порты служб',
-		'/ppp secret': 'Учётные записи PPP', '/ppp profile': 'Профили PPP', '/routing table': 'Таблицы маршрутизации', '/routing rule': 'Правила маршрутизации',
-		'/snmp': 'SNMP', '/system clock': 'Часы', '/system identity': 'Имя устройства', '/system logging': 'Журналирование', '/system note': 'Заметка',
-		'/system ntp client': 'NTP-клиент', '/system ntp client servers': 'NTP-серверы', '/system scheduler': 'Планировщик', '/system script': 'Скрипты',
-		'/user': 'Пользователи', '/user group': 'Группы пользователей', '/tool netwatch': 'Netwatch',
+	// названия разделов: общая часть пути → { остаток пути: название }
+	const NAMES = {
+		'': {
+			'certificate': 'Сертификаты', 'certificate settings': 'Настройки сертификатов', 'certificate scep-server': 'SCEP-сервер', 'disk': 'Диски',
+			'disk settings': 'Настройки дисков', 'port': 'Последовательные порты', 'port firmware': 'Прошивки портов',
+			'port remote-access': 'Удалённый доступ к портам', 'partitions': 'Разделы памяти', 'radius': 'RADIUS', 'radius incoming': 'RADIUS: входящие',
+			'snmp': 'SNMP', 'snmp community': 'SNMP: сообщества', 'file': 'Файлы', 'console settings': 'Настройки консоли', 'dude': 'The Dude', 'lcd': 'LCD-экран',
+			'lcd interface': 'LCD: интерфейсы', 'lcd interface pages': 'LCD: страницы', 'lcd pin': 'LCD: PIN-код', 'lcd screen': 'LCD: экраны',
+			'container': 'Контейнеры', 'container config': 'Контейнеры: настройки', 'container envs': 'Контейнеры: переменные',
+			'container mounts': 'Контейнеры: тома', 'zerotier': 'ZeroTier', 'zerotier interface': 'ZeroTier: сети', 'zerotier controller': 'ZeroTier: контроллер',
+			'iot bluetooth': 'IoT: Bluetooth', 'iot lora': 'IoT: LoRa', 'iot modbus': 'IoT: Modbus', 'iot mqtt brokers': 'IoT: брокеры MQTT',
+		},
+		'interface': {
+			'': 'Интерфейсы', '6to4': 'Туннели 6to4', 'amt': 'AMT', 'bonding': 'Bonding', 'bridge': 'Мосты', 'bridge port': 'Порты моста',
+			'bridge vlan': 'VLAN моста', 'bridge settings': 'Настройки мостов', 'bridge filter': 'Мост: фильтр', 'bridge nat': 'Мост: NAT',
+			'bridge msti': 'Мост: MSTI', 'bridge mlag': 'Мост: MLAG', 'bridge calea': 'Мост: CALEA', 'bridge port-controller': 'Контроллер портов',
+			'bridge port-extender': 'Расширитель портов', 'detect-internet': 'Определение интернета', 'dot1x client': '802.1X: клиент',
+			'dot1x server': '802.1X: сервер', 'eoip': 'Туннели EoIP', 'eoipv6': 'Туннели EoIPv6', 'ethernet': 'Порты', 'ethernet poe': 'PoE',
+			'ethernet switch': 'Коммутатор', 'ethernet switch port': 'Коммутатор: порты', 'ethernet switch vlan': 'Коммутатор: VLAN',
+			'ethernet switch port-isolation': 'Изоляция портов', 'ethernet switch rule': 'Коммутатор: правила', 'ethernet switch host': 'Коммутатор: хосты',
+			'ethernet switch l3hw-settings': 'Аппаратная маршрутизация', 'ethernet switch qos': 'Коммутатор: QoS', 'gre': 'Туннели GRE', 'gre6': 'Туннели GRE6',
+			'ipip': 'Туннели IPIP', 'ipipv6': 'Туннели IPIPv6', 'l2tp-client': 'L2TP-клиент', 'l2tp-server': 'L2TP: подключения',
+			'l2tp-server server': 'L2TP-сервер', 'l2tp-ether': 'L2TP Ethernet', 'list': 'Списки интерфейсов', 'list member': 'Состав списков', 'lte': 'LTE',
+			'lte apn': 'LTE: точки доступа', 'lte settings': 'LTE: настройки', 'macsec': 'MACsec', 'macsec profile': 'MACsec: профили', 'macvlan': 'MACVLAN',
+			'mesh': 'Mesh', 'mesh port': 'Mesh: порты', 'ovpn-client': 'OpenVPN-клиент', 'ovpn-server': 'OpenVPN: подключения',
+			'ovpn-server server': 'OpenVPN-сервер', 'ppp-client': 'PPP-клиент', 'ppp-server': 'PPP-сервер', 'pppoe-client': 'PPPoE-клиент',
+			'pppoe-server': 'PPPoE: подключения', 'pppoe-server server': 'PPPoE-сервер', 'pptp-client': 'PPTP-клиент', 'pptp-server': 'PPTP: подключения',
+			'pptp-server server': 'PPTP-сервер', 'sstp-client': 'SSTP-клиент', 'sstp-server': 'SSTP: подключения', 'sstp-server server': 'SSTP-сервер',
+			'veth': 'Виртуальные Ethernet', 'vlan': 'VLAN', 'vpls': 'VPLS', 'vrrp': 'VRRP', 'vxlan': 'VXLAN', 'vxlan vteps': 'VXLAN: узлы', 'w60g': 'Wi-Fi 60 ГГц',
+			'wifi': 'Wi-Fi', 'wifi aaa': 'Wi-Fi: авторизация', 'wifi access-list': 'Wi-Fi: список доступа', 'wifi cap': 'Wi-Fi: режим CAP',
+			'wifi capsman': 'Wi-Fi: CAPsMAN', 'wifi channel': 'Wi-Fi: каналы', 'wifi configuration': 'Wi-Fi: конфигурации',
+			'wifi datapath': 'Wi-Fi: передача данных', 'wifi interworking': 'Wi-Fi: Interworking', 'wifi provisioning': 'Wi-Fi: раздача настроек',
+			'wifi security': 'Wi-Fi: безопасность', 'wifi steering': 'Wi-Fi: роуминг', 'wifiwave2': 'Wi-Fi', 'wireguard': 'WireGuard',
+			'wireguard peers': 'Пиры WireGuard', 'wireless': 'Wi-Fi', 'wireless access-list': 'Wi-Fi: список доступа', 'wireless align': 'Wi-Fi: юстировка',
+			'wireless cap': 'Wi-Fi: режим CAP', 'wireless channels': 'Wi-Fi: каналы', 'wireless connect-list': 'Wi-Fi: список подключений',
+			'wireless nstreme': 'Nstreme', 'wireless nstreme-dual': 'Nstreme Dual', 'wireless security-profiles': 'Wi-Fi: профили безопасности',
+			'wireless sniffer': 'Wi-Fi: сниффер', 'wireless snooper': 'Wi-Fi: обзор эфира',
+		},
+		'caps-man': {
+			'': 'CAPsMAN', 'aaa': 'CAPsMAN: авторизация', 'access-list': 'CAPsMAN: список доступа', 'channel': 'CAPsMAN: каналы',
+			'configuration': 'CAPsMAN: конфигурации', 'datapath': 'CAPsMAN: передача данных', 'interface': 'CAPsMAN: интерфейсы', 'manager': 'CAPsMAN: управление',
+			'manager interface': 'CAPsMAN: где слушать', 'provisioning': 'CAPsMAN: раздача настроек', 'rates': 'CAPsMAN: скорости',
+			'security': 'CAPsMAN: безопасность',
+		},
+		'ip': {
+			'accounting': 'Учёт трафика', 'address': 'IP-адреса', 'arp': 'ARP', 'cloud': 'Облако MikroTik', 'cloud advanced': 'Облако: дополнительно',
+			'cloud back-to-home-users': 'Back To Home: пользователи', 'dhcp-client': 'DHCP-клиент', 'dhcp-client option': 'DHCP-клиент: опции',
+			'dhcp-relay': 'DHCP-ретрансляция', 'dhcp-server': 'DHCP-сервер', 'dhcp-server alert': 'DHCP: оповещения', 'dhcp-server config': 'DHCP: настройки',
+			'dhcp-server lease': 'Аренды DHCP', 'dhcp-server matcher': 'DHCP: сопоставления', 'dhcp-server network': 'Сети DHCP',
+			'dhcp-server option': 'DHCP: опции', 'dhcp-server option sets': 'DHCP: наборы опций', 'dns': 'DNS', 'dns static': 'Записи DNS',
+			'dns forwarders': 'DNS: пересылка', 'dns adlist': 'DNS: блок-листы', 'firewall': 'Firewall', 'firewall address-list': 'Списки адресов',
+			'firewall filter': 'Фильтр', 'firewall nat': 'NAT', 'firewall mangle': 'Mangle', 'firewall raw': 'Raw', 'firewall calea': 'CALEA',
+			'firewall layer7-protocol': 'Протоколы L7', 'firewall service-port': 'Порты служб', 'firewall connection': 'Соединения',
+			'firewall connection tracking': 'Отслеживание соединений', 'hotspot': 'Hotspot', 'hotspot ip-binding': 'Hotspot: привязки IP',
+			'hotspot profile': 'Hotspot: профили сервера', 'hotspot service-port': 'Hotspot: порты служб', 'hotspot user': 'Hotspot: пользователи',
+			'hotspot user profile': 'Hotspot: профили пользователей', 'hotspot walled-garden': 'Hotspot: без авторизации',
+			'hotspot walled-garden ip': 'Hotspot: без авторизации (IP)', 'ipsec active-peers': 'IPsec: активные пиры', 'ipsec identity': 'IPsec: ключи',
+			'ipsec key': 'IPsec: ключи RSA', 'ipsec mode-config': 'IPsec: выдача настроек', 'ipsec peer': 'IPsec: пиры', 'ipsec policy': 'IPsec: политики',
+			'ipsec policy group': 'IPsec: группы политик', 'ipsec profile': 'IPsec: профили', 'ipsec proposal': 'IPsec: алгоритмы',
+			'ipsec settings': 'IPsec: настройки', 'kid-control': 'Родительский контроль', 'kid-control device': 'Контроль: устройства', 'media': 'Медиасервер',
+			'nat-pmp': 'NAT-PMP', 'nat-pmp interfaces': 'NAT-PMP: интерфейсы', 'neighbor': 'Соседи', 'neighbor discovery': 'Обнаружение: интерфейсы',
+			'neighbor discovery-settings': 'Обнаружение соседей', 'packing': 'Упаковка пакетов', 'pool': 'Пулы адресов', 'proxy': 'Веб-прокси',
+			'proxy access': 'Прокси: доступ', 'proxy cache': 'Прокси: кэш', 'proxy direct': 'Прокси: напрямую', 'reverse-proxy': 'Обратный прокси',
+			'route': 'Маршруты', 'route rule': 'Правила маршрутов', 'route vrf': 'VRF', 'service': 'Службы', 'settings': 'Настройки IP', 'smb': 'SMB',
+			'smb shares': 'SMB: папки', 'smb users': 'SMB: пользователи', 'socks': 'SOCKS', 'socks access': 'SOCKS: доступ', 'socks users': 'SOCKS: пользователи',
+			'ssh': 'SSH', 'tftp': 'TFTP', 'traffic-flow': 'Traffic Flow', 'traffic-flow ipfix': 'Traffic Flow: IPFIX',
+			'traffic-flow target': 'Traffic Flow: получатели', 'upnp': 'UPnP', 'upnp interfaces': 'UPnP: интерфейсы', 'vrf': 'VRF',
+		},
+		'ipv6': {
+			'': 'IPv6', 'address': 'IPv6-адреса', 'dhcp-server binding': 'DHCPv6: привязки', 'nd': 'Объявления ND', 'nd prefix': 'ND: префиксы',
+			'nd prefix default': 'ND: префиксы по умолчанию', 'nd proxy': 'ND: прокси', 'neighbor': 'IPv6: соседи', 'settings': 'Настройки IPv6',
+		},
+		'mpls': {
+			'': 'MPLS', 'interface': 'MPLS: интерфейсы', 'ldp': 'LDP', 'ldp accept-filter': 'LDP: фильтр приёма', 'ldp advertise-filter': 'LDP: фильтр анонсов',
+			'ldp interface': 'LDP: интерфейсы', 'ldp local-mapping': 'LDP: локальные метки', 'ldp neighbor': 'LDP: соседи',
+			'ldp remote-mapping': 'LDP: удалённые метки', 'settings': 'Настройки MPLS', 'forwarding-table': 'MPLS: таблица пересылки',
+			'traffic-eng interface': 'Traffic Eng: интерфейсы', 'traffic-eng path': 'Traffic Eng: пути', 'traffic-eng tunnel': 'Traffic Eng: туннели',
+		},
+		'ppp': {
+			'': 'PPP', 'aaa': 'PPP: авторизация', 'active': 'PPP: активные', 'l2tp-secret': 'Секреты L2TP', 'profile': 'Профили PPP',
+			'secret': 'Учётные записи PPP',
+		},
+		'queue': {
+			'': 'Очереди', 'interface': 'Очереди интерфейсов', 'simple': 'Простые очереди', 'tree': 'Дерево очередей', 'type': 'Типы очередей',
+		},
+		'routing': {
+			'': 'Маршрутизация', 'bfd configuration': 'BFD', 'bfd interface': 'BFD: интерфейсы', 'bgp aggregate': 'BGP: агрегация',
+			'bgp connection': 'BGP: соединения', 'bgp instance': 'BGP: экземпляры', 'bgp network': 'BGP: сети', 'bgp peer': 'BGP: пиры',
+			'bgp template': 'BGP: шаблоны', 'filter': 'Фильтры маршрутов', 'filter chain': 'Цепочки фильтров', 'filter community-list': 'Списки community',
+			'filter num-list': 'Списки чисел', 'filter rule': 'Правила фильтров', 'filter select-rule': 'Правила выбора', 'gmp': 'Группы multicast',
+			'id': 'Router ID', 'igmp-proxy': 'IGMP-прокси', 'igmp-proxy interface': 'IGMP-прокси: интерфейсы', 'igmp-proxy mfc': 'IGMP-прокси: пересылка',
+			'isis instance': 'IS-IS', 'isis interface-template': 'IS-IS: интерфейсы', 'ospf area': 'OSPF: области', 'ospf area range': 'OSPF: диапазоны',
+			'ospf instance': 'OSPF: экземпляры', 'ospf interface': 'OSPF: интерфейсы', 'ospf interface-template': 'OSPF: интерфейсы', 'ospf network': 'OSPF: сети',
+			'ospf static-neighbor': 'OSPF: соседи', 'pimsm instance': 'PIM-SM', 'pimsm interface-template': 'PIM-SM: интерфейсы',
+			'pimsm static-rp': 'PIM-SM: точки RP', 'rip': 'RIP', 'rip instance': 'RIP: экземпляры', 'rip interface-template': 'RIP: интерфейсы',
+			'rip keys': 'RIP: ключи', 'rip static-neighbor': 'RIP: соседи', 'rpki': 'RPKI', 'rule': 'Правила маршрутизации', 'settings': 'Настройки маршрутизации',
+			'table': 'Таблицы маршрутизации',
+		},
+		'system': {
+			'': 'Система', 'backup': 'Резервные копии', 'clock': 'Часы', 'clock manual': 'Часовой пояс вручную', 'console': 'Консоли',
+			'device-mode': 'Режим устройства', 'gps': 'GPS', 'hardware': 'Оборудование', 'health': 'Датчики', 'health settings': 'Настройки датчиков',
+			'identity': 'Имя устройства', 'leds': 'Индикаторы', 'leds settings': 'Настройки индикаторов', 'license': 'Лицензия', 'logging': 'Журналирование',
+			'logging action': 'Приёмники журнала', 'note': 'Заметка', 'ntp client': 'NTP-клиент', 'ntp client servers': 'NTP-серверы', 'ntp server': 'NTP-сервер',
+			'ntp key': 'NTP: ключи', 'package': 'Пакеты', 'package local-update mirror': 'Локальное зеркало обновлений', 'package update': 'Обновление RouterOS',
+			'ptp': 'PTP', 'reset-configuration': 'Сброс настроек', 'resource irq': 'Прерывания (IRQ)', 'resource irq rps': 'Распределение нагрузки (RPS)',
+			'resource pci': 'PCI-устройства', 'resource usb settings': 'USB: настройки', 'routerboard': 'RouterBOARD',
+			'routerboard settings': 'Настройки RouterBOARD', 'routerboard mode-button': 'Кнопка Mode', 'routerboard reset-button': 'Кнопка Reset',
+			'routerboard wps-button': 'Кнопка WPS', 'routerboard usb': 'USB-питание', 'scheduler': 'Планировщик', 'script': 'Скрипты',
+			'script environment': 'Переменные скриптов', 'script job': 'Задачи скриптов', 'serial-terminal': 'Последовательный терминал', 'swos': 'SwOS',
+			'upgrade': 'Обновление', 'upgrade mirror': 'Зеркало обновлений', 'ups': 'ИБП', 'watchdog': 'Сторожевой таймер',
+		},
+		'tool': {
+			'bandwidth-server': 'Тест скорости: сервер', 'calea': 'CALEA: приём', 'e-mail': 'Отправка почты', 'graphing': 'Графики',
+			'graphing interface': 'Графики: интерфейсы', 'graphing queue': 'Графики: очереди', 'graphing resource': 'Графики: ресурсы',
+			'mac-server': 'Доступ по MAC', 'mac-server mac-winbox': 'WinBox по MAC', 'mac-server ping': 'Ping по MAC', 'netwatch': 'Netwatch', 'romon': 'RoMON',
+			'romon port': 'RoMON: порты', 'sms': 'SMS', 'sniffer': 'Сниффер пакетов', 'traffic-generator': 'Генератор трафика',
+			'traffic-generator packet-template': 'Генератор: шаблоны', 'traffic-generator port': 'Генератор: порты',
+			'traffic-generator stream': 'Генератор: потоки', 'traffic-monitor': 'Мониторинг трафика', 'user-manager': 'User Manager',
+		},
+		'user': {
+			'': 'Пользователи', 'aaa': 'Вход через RADIUS', 'group': 'Группы пользователей', 'settings': 'Настройки паролей', 'ssh-keys': 'SSH-ключи',
+			'ssh-keys private': 'SSH-ключи: закрытые',
+		},
+		'user-manager': {
+			'': 'User Manager', 'advanced': 'User Manager: дополнительно', 'attribute': 'User Manager: атрибуты', 'database': 'User Manager: база',
+			'limitation': 'User Manager: ограничения', 'profile': 'User Manager: профили', 'profile-limitation': 'User Manager: лимиты профилей',
+			'router': 'User Manager: роутеры', 'user': 'User Manager: пользователи', 'user group': 'User Manager: группы',
+			'user-profile': 'User Manager: назначения',
+		},
 	};
+	const TITLES = {};
+	Object.entries(NAMES).forEach(([root, items]) => Object.entries(items).forEach(([rest, text]) => {
+		TITLES['/' + [root, rest].filter(Boolean).join(' ')] = text;
+	}));
+
+	// незнакомый раздел называется по ближайшему знакомому: «Коммутатор: qos port»
+	function title(name) {
+		if (TITLES[name]) return TITLES[name];
+		// у IPv6 те же разделы, что у IP
+		const twin = name.startsWith('/ipv6 ') && TITLES['/ip ' + name.slice(6)];
+		if (twin) return twin + ' IPv6';
+		const words = name.split(' ');
+		for (let count = words.length - 1; count > 0; count--) {
+			const known = TITLES[words.slice(0, count).join(' ')];
+			if (known) return known + ': ' + words.slice(count).join(' ');
+		}
+		const plain = name.slice(1);
+		return plain.charAt(0).toUpperCase() + plain.slice(1);
+	}
 	const GROUPS = [
-		['Интерфейсы', (name) => name.startsWith('/interface')],
+		['Интерфейсы', (name) => name.startsWith('/interface') || name.startsWith('/caps-man')],
 		['IP', (name) => /^\/ip(v6)? (?!firewall)/.test(name)],
 		['Firewall', (name) => /^\/ip(v6)? firewall/.test(name)],
-		['Маршруты и PPP', (name) => name.startsWith('/routing') || name.startsWith('/ppp')],
+		['Маршрутизация и PPP', (name) => /^\/(routing|ppp|mpls)\b/.test(name)],
 		['Система и прочее', () => true],
 	];
 	const COLUMNS = {
@@ -50,7 +182,19 @@ window.createConfigViewer = ({ load, copy, openDialog, toast }) => {
 	const ORDER = ['target', 'name', 'comment', 'chain', 'action', 'src-address', 'src-address-list', 'address', 'ranges', 'dst-address', 'gateway',
 		'protocol', 'dst-port', 'to-addresses', 'to-ports', 'bridge', 'interface', 'in-interface', 'out-interface', 'vlan-id', 'list', 'network', 'distance'];
 	const MAX_COLUMNS = 7;
-	const TONES = { accept: 'b-ok', drop: 'b-crit', reject: 'b-crit', tarpit: 'b-crit', masquerade: 'b-info', 'dst-nat': 'b-info', 'src-nat': 'b-info' };
+	// цвет действия по смыслу; незнакомые значения (приёмники журнала и т. п.) — как запись в журнал
+	const TONE_GROUPS = {
+		ok: 'accept allow fasttrack-connection encrypt lookup create-enabled create-dynamic-enabled',
+		crit: 'drop reject tarpit deny discard unreachable block',
+		info: 'masquerade dst-nat src-nat netmap redirect same endpoint-independent-nat arp-reply',
+		violet: 'jump return passthrough lookup-only-in-table query-radius none',
+		warn: 'add-src-to-address-list add-dst-to-address-list create-disabled',
+		teal: 'mark-connection mark-packet mark-routing change-dscp change-mss change-ttl change-hop-limit clear-df set-priority route strip-ipv4-options notrack fwmark',
+		pink: 'log sniff-pc sniff-tzsp capture echo memory disk remote email',
+	};
+	const TONES = {};
+	Object.entries(TONE_GROUPS).forEach(([tone, words]) => words.split(' ').forEach((word) => { TONES[word] = tone; }));
+	const tone = (action) => TONES[action] || 'pink';
 
 	// ─── Разбор экспорта ──────────────────────────────────────────────────────
 
@@ -138,8 +282,7 @@ window.createConfigViewer = ({ load, copy, openDialog, toast }) => {
 	const body = $('#viewBody');
 	const toc = $('#viewToc');
 	const search = $('#viewSearch');
-	const title = (name) => TITLES[name] || name;
-
+	
 	// Добавляет текст в узел, выделяя найденное
 	function appendText(node, text, className) {
 		const span = (part, extra) => node.appendChild(make('span', [className, extra].filter(Boolean).join(' '), part));
@@ -161,11 +304,13 @@ window.createConfigViewer = ({ load, copy, openDialog, toast }) => {
 		else if (text.startsWith('/')) appendText(code, text, 'tk-sec');
 		else {
 			const pattern = /("(?:[^"\\]|\\.)*"?)|([\w.-]+=)|(\b\d{1,3}(?:\.\d{1,3}){3}(?:\/\d+)?\b)|(^(?:add|set)\b)|(\s+)|([^\s="]+)|([\s\S])/g;
+			let previous = '';
 			for (const match of text.matchAll(pattern)) {
 				const [token, quoted, key, ip, command, , word] = match;
 				const type = quoted ? 'tk-str' : key ? 'tk-key' : ip ? 'tk-ip' : command ? 'tk-cmd'
-					: word === 'drop' || word === 'reject' ? 'tk-bad' : word === 'accept' ? 'tk-good' : '';
+					: word && previous === 'action=' ? 'tk-act tk-' + tone(word) : '';
 				appendText(code, token, type);
+				previous = token;
 			}
 		}
 		row.append(make('span', 'cv-n', number), make('span', 'cv-m'), code);
@@ -210,7 +355,7 @@ window.createConfigViewer = ({ load, copy, openDialog, toast }) => {
 				if (value === undefined) { cell.appendChild(make('span', 'dim', '—')); return; }
 				const short = value.length > 90 ? value.slice(0, 90) + '…' : value;
 				if (short !== value) cell.title = value.slice(0, 2000);
-				if (key === 'action') appendText(cell, short, 'badge ' + (TONES[value] || 'b-mute'));
+				if (key === 'action') appendText(cell, short, 'badge b-' + tone(value));
 				else appendText(cell, short, key === 'comment' ? 'cm' : /^\d{1,3}(\.\d{1,3}){3}/.test(value) || key.endsWith('port') || key.endsWith('ports') ? 'mono' : '');
 			});
 			if (needRest) {
@@ -304,7 +449,7 @@ window.createConfigViewer = ({ load, copy, openDialog, toast }) => {
 			names.forEach((name) => {
 				const item = make('button', 'sn' + (state.query && !counts.get(name) ? ' none' : ''));
 				item.type = 'button';
-				item.title = name;
+				item.title = title(name) + ' — ' + name;
 				item.dataset.toc = name;
 				item.append(make('span', 'toc-t', title(name)), make('em', '', counts.get(name)));
 				item.addEventListener('click', () => { setCurrent(name); scrollToSection(name); });
