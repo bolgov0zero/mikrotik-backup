@@ -311,7 +311,7 @@ textarea.ta{width:100%;min-height:64px;resize:vertical;border:1px solid var(--bo
 .app .dot.info{background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .mk-notice{padding:9px 14px;border-radius:var(--radius);border:1px solid color-mix(in srgb,var(--ok) 35%,transparent);background:var(--ok-s);color:var(--ok-t);font-size:12.5px}.mk-notice.bad{border-color:color-mix(in srgb,var(--crit) 35%,transparent);background:var(--crit-s);color:var(--crit-t)}
 .mk-kv{display:flex;justify-content:space-between;gap:12px;padding:5px 0}.mk-kv+.mk-kv{border-top:1px solid var(--border)}
-.mk-code{max-height:340px;overflow:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--input-bg);padding:6px 0;font-size:12.5px}.mk-ln{display:flex;gap:12px;padding:0 12px;white-space:pre}.mk-ln>span:first-child{width:22px;text-align:right}.mk-ln.hit{background:var(--warn-s)}.mk-ln.cur{background:var(--accent-soft)}
+
 @media (max-width:760px){.app .mk-shell{flex-direction:column}.app .mk-side{width:auto;border-right:0;border-bottom:1px solid var(--border)}.app .mk-nav{flex-direction:row;flex-wrap:wrap}.app .mk-nav .sn{width:auto}.mk-foot,.mk-who{display:none}.mk-row{flex-wrap:wrap}.mk-cols2,.mk-cols3,.mk-add{grid-template-columns:minmax(0,1fr)}.app .tiles{grid-template-columns:repeat(2,minmax(0,1fr))} }
 .mk-userbox{position:relative}.app button.mk-user{cursor:pointer;color:var(--text)}.mk-menu{position:absolute;right:0;top:36px;z-index:50;width:230px;display:flex;flex-direction:column;gap:6px;padding:10px;background:var(--pop-bg);border:1px solid var(--border-h);border-radius:var(--radius);box-shadow:var(--shadow-pop);font-size:12px}.app .mk-menu .seg button{flex:1;justify-content:center}.app .mk-menu .seg{display:flex}.app .mk-mi{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border:0;border-radius:var(--radius-sm);background:none;color:var(--text);font-size:12.5px;text-align:left}.app .mk-mi:hover{background:var(--hover)}
 .app .mk-grid .mk-acts{margin-top:auto}
@@ -369,3 +369,60 @@ html{margin:0}
 .app .fl label{color:var(--text3)}.app .field button.mk-eye{display:flex;flex:none;padding:0;border:0;background:none;color:var(--text3);cursor:pointer}.app .field button.mk-eye[aria-pressed=true]{color:var(--accent-t)}
 .mk-test{display:flex;flex-direction:column;align-items:flex-start;gap:8px}.app .mk-test .mk-notice{align-self:stretch}
 .app .field.sf{width:250px}.app .field.sf input{flex:1;min-width:0}
+
+/* свои списки, календарь и время (controls.js), стиль из Linager */
+.mk-native{display:none!important}
+.app .csel{display:inline-flex;align-items:center;gap:7px;height:var(--btn-h);padding:0 9px;border:1px solid var(--border-h);border-radius:var(--radius-sm);background:var(--input-bg);color:var(--text);font-size:12.5px;font-weight:500;text-align:left;cursor:pointer}
+.app .csel>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.app .csel .ic{color:var(--text3)}
+.app .csel:hover{border-color:var(--border-hh)}.app .csel[aria-expanded=true]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.app .csel:disabled{opacity:.4;cursor:default}
+.app .csel.empty-value>span{color:var(--text3)}.app .mk-date{min-width:138px}.app .fl .csel{width:100%;height:32px}
+.app .pop{position:fixed;z-index:750;display:flex;flex-direction:column;gap:1px;padding:4px;border:1px solid var(--border-h);border-radius:var(--radius);background:var(--pop-bg);box-shadow:var(--shadow-pop);color:var(--text)}
+.app .pop button{display:flex;flex:none;align-items:center;justify-content:space-between;gap:14px;height:28px;padding:0 9px;border:0;border-radius:5px;background:none;color:var(--text);font-size:12.5px;text-align:left;white-space:nowrap;cursor:pointer}
+.app .pop button:hover{background:var(--hover)}.app .pop button[aria-selected=true]{color:var(--accent-t)}.app .pop button[hidden]{display:none}.app .pop button:disabled{opacity:.4;cursor:default;background:none}
+.app .pop button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.app .mk-pop{max-height:min(320px,calc(100vh - 16px));max-width:360px}.mk-pop-list{display:flex;flex-direction:column;gap:1px;min-height:0;overflow:auto}.app .mk-pop .field{flex:none;margin:0 0 4px}
+.app .mk-pop button>span{overflow:hidden;text-overflow:ellipsis}
+.app .mk-cal{width:264px;gap:6px;padding:8px}.mk-cal-h{display:flex;align-items:center;justify-content:space-between}.app .pop .mk-cal-nav{width:28px;padding:0;justify-content:center}
+.mk-cal-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}.mk-cal-w{text-align:center;font-size:11px;font-weight:600;color:var(--text3)}
+.app .pop .mk-cal-g button{justify-content:center;height:30px;padding:0}.app .pop .mk-cal-g button.out{color:var(--text3)}.app .pop .mk-cal-g button.today{box-shadow:inset 0 0 0 1px var(--accent)}
+.app .pop .mk-cal-g button[aria-selected=true]{background:var(--accent);color:var(--accent-fg)}
+.mk-cal-f{display:flex;justify-content:space-between;padding-top:6px;border-top:1px solid var(--border)}.app .pop .mk-cal-f button{color:var(--accent-t)}
+.app .mk-time{flex-direction:row;gap:4px;padding:6px}.mk-time-wrap{display:flex;flex-direction:column;gap:4px}
+.mk-time-col{position:relative;display:flex;flex-direction:column;gap:1px;width:58px;height:min(224px,calc(100vh - 60px));overflow:auto}
+.app .pop .mk-time-col button{justify-content:center;font-family:var(--mono);font-size:13px}.app .pop .mk-time-col button[aria-selected=true]{background:var(--accent-soft)}
+/* переключатель: дорожку видно и в выключенном состоянии */
+.app .sw{cursor:pointer}.app .sw i{background:var(--off)}.app .sw input:checked+i{background:var(--accent)}.app .sw input{cursor:pointer}.app .sw input:focus-visible+i{outline:2px solid var(--accent);outline-offset:2px}.app .sw input:disabled+i{opacity:.5}
+/* числовые поля без стрелок, в поиске свой крестик */
+.app input[type=number]{-moz-appearance:textfield;appearance:textfield}.app input[type=number]::-webkit-inner-spin-button,.app input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.app input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
+.app .field .clr{display:grid;flex:none;place-items:center;width:18px;height:18px;margin-right:-4px;padding:0;border:0;border-radius:4px;background:none;color:var(--text3);cursor:pointer}.app .field .clr:hover{background:var(--hover);color:var(--text)}.app .field .clr[hidden]{display:none}
+/* выделять можно только текст конфигурации: в просмотре и в «Сравнении»; номера строк и знаки в выделение не попадают */
+.app .cv-code,.app .ublocks,.app .df-body{-webkit-user-select:text;user-select:text;cursor:text}
+.app .cv-n,.app .ub-h,.app .tbl.cfg thead,.app .df-n,.app .df-s,.app .df-hunk,.app .df-gap{-webkit-user-select:none;user-select:none}
+.app .df-gap{cursor:pointer}
+/* в двух колонках выделяется только та, где начали */
+.app .df-body.pick-left .df-cell:nth-child(2),.app .df-body.pick-right .df-cell:nth-child(1){-webkit-user-select:none;user-select:none}
+/* просмотрщик конфигурации (viewer.js) */
+.app .dlg.vwin{display:flex;flex-direction:column;gap:0;width:calc(100vw - 48px);max-width:1600px;height:calc(100vh - 36px);padding:0;overflow:hidden}
+.vhead{display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border)}.vhead .mk-main-col{min-width:200px}
+.app .field.vsearch{width:260px}.vmode button{min-width:96px;justify-content:center}
+.vbody{display:flex;flex:1;min-height:0}
+.toc{width:232px;flex:none;overflow:auto;padding:4px 8px 10px;border-right:1px solid var(--border);background:var(--bg2)}
+.toc .kick{padding:10px 8px 6px;color:var(--text3);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.app .toc .sn{display:flex;align-items:center;gap:8px;width:100%;min-height:28px;padding:0 8px;border:0;border-radius:var(--radius-sm);background:none;color:var(--text2);font-size:12.5px;text-align:left;cursor:pointer}
+.app .toc .sn:hover{background:var(--hover)}.app .toc .sn[aria-current=true]{background:var(--accent-soft);color:var(--text)}.app .toc .sn.none{opacity:.4}
+.toc-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.toc em{color:var(--text3);font-style:normal;font-family:var(--mono);font-size:12px}
+.cv-code{flex:1;min-width:0;min-height:0;overflow:auto;padding-bottom:12px;background:var(--input-bg);font:12.5px/20px var(--mono)}
+.cv-ln{display:grid;grid-template-columns:54px 3px minmax(0,1fr);column-gap:10px}.cv-n{text-align:right;color:var(--text3)}.cv-t{padding-right:12px;white-space:pre}.wrap .cv-t{white-space:pre-wrap;overflow-wrap:anywhere}
+.cv-ln.sec{position:sticky;top:0;z-index:1;padding:3px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);background:var(--th-bg)}
+.app[data-theme=dark] .cv-ln.sec{background:var(--bg2)}.app .cv-ln.cur{background:var(--accent-soft)}
+.tk-sec{color:var(--accent-t);font-weight:700}.tk-cmd{font-weight:700}.tk-key{color:var(--text3)}.tk-str{color:var(--ok-t)}.tk-ip{color:var(--warn-t)}.tk-com{color:var(--text3);font-style:italic}.tk-bad{color:var(--crit-t);font-weight:700}.tk-good{color:var(--ok-t);font-weight:700}
+.app .tk-hit{border-radius:2px;background:#ffd54a;color:#1b1605}
+.ublocks{flex:1;min-width:0;min-height:0;overflow:auto;padding:0 14px 14px;background:var(--bg)}
+.ub{margin-top:14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow)}
+.ub-h{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:9px;padding:6px 8px 6px 14px;border-bottom:1px solid var(--border);border-radius:var(--radius) var(--radius) 0 0;background:var(--surface)}.ub-h b{font-size:13.5px}
+.tscroll{overflow-x:auto}.app .tbl.cfg{width:100%}.app .tbl.cfg td{vertical-align:top;white-space:pre-line;overflow-wrap:anywhere;min-width:60px}.app .tbl.cfg tbody tr{cursor:text}
+.app .tbl.cfg tr.off td{opacity:.45;text-decoration:line-through}.tbl.cfg .cm{font-weight:500}.tbl.cfg td.rest{max-width:420px}
+.vchip{display:inline-block;margin:0 8px 2px 0;font-size:11.5px;font-family:var(--mono);white-space:normal}
+.ub .cv-code{border-radius:0 0 var(--radius) var(--radius);padding:6px 0}
+@media (max-width:760px){.app .toc{display:none}.app .dlg.vwin{width:calc(100vw - 16px);height:calc(100vh - 16px)}.vhead{position:relative;padding-right:44px}.app .vhead>[data-act=close]{position:absolute;top:10px;right:10px}}

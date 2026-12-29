@@ -135,7 +135,7 @@
 		backup: (button) => openBackup(button.dataset.id, button.dataset.name),
 		'mass-backup': () => ask('Запустить массовое резервное копирование для всех устройств? Будут созданы полные бэкапы и экспорты конфигурации.',
 			() => post({ action: 'mass_backup' }, 'Массовый бэкап: это может занять несколько минут…')),
-		view: (button) => openView(button.dataset.id, button.dataset.name),
+		view: (button) => viewer.open(button.dataset.id, button.dataset.name),
 		'delete-run': (button) => ask('Удалить бэкап устройства ' + button.dataset.label + '? Файлов: ' + button.dataset.ids.split(',').length + '.',
 			() => post({ action: 'delete_run', backup_ids: button.dataset.ids })),
 		'delete-user': (button) => ask('Удалить пользователя "' + button.dataset.name + '"?',
@@ -347,9 +347,7 @@
 			})));
 	}
 
-	// ─── Просмотр конфигурации ────────────────────────────────────────────────
-	const view = { text: '', hits: [], current: 0, request: 0 };
-
+	// ─── Просмотр конфигурации (viewer.js) ────────────────────────────────────
 	async function loadBackup(id) {
 		const response = await fetch('view_backup.php?id=' + encodeURIComponent(id));
 		if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -358,57 +356,12 @@
 		return data;
 	}
 
-	async function openView(id, name) {
-		const number = ++view.request;
-		view.text = '';
-		$('#viewName').textContent = name;
-		$('#viewSize').textContent = 'Загрузка…';
-		$('#viewSearch').value = '';
-		$('#viewCopy span').textContent = 'Копировать';
-		$('#viewCode').textContent = '';
-		openDialog('viewDialog');
-		try {
-			const data = await loadBackup(id);
-			if (number !== view.request) return;
-			view.text = data.content;
-			const size = data.size < 1024 ? data.size + ' Б' : (data.size / 1024).toFixed(1) + ' КБ';
-			$('#viewSize').textContent = size;
-			const fragment = document.createDocumentFragment();
-			data.content.replace(/\r/g, '').split('\n').forEach((line, index) => {
-				const row = make('div', 'mk-ln');
-				row.append(make('span', 'dim', index + 1), make('span', '', line));
-				fragment.appendChild(row);
-			});
-			$('#viewCode').appendChild(fragment);
-		} catch (error) {
-			$('#viewSize').textContent = 'Ошибка: ' + error.message;
-		}
-		findInView();
-	}
-
-	function findInView() {
-		const query = $('#viewSearch').value.trim().toLowerCase();
-		const rows = $$('#viewCode .mk-ln');
-		rows.forEach((row) => row.classList.remove('hit', 'cur'));
-		view.hits = query ? rows.filter((row) => row.lastChild.textContent.toLowerCase().includes(query)) : [];
-		view.hits.forEach((row) => row.classList.add('hit'));
-		view.current = 0;
-		stepInView(0);
-	}
-	function stepInView(step) {
-		const total = view.hits.length;
-		if (total) {
-			view.hits[view.current].classList.remove('cur');
-			view.current = (view.current + step + total) % total;
-			view.hits[view.current].classList.add('cur');
-			view.hits[view.current].scrollIntoView({ block: 'nearest' });
-		}
-		$('#viewCounter').textContent = total ? (view.current + 1) + '/' + total : '0/0';
-	}
-
 	// По HTTP вне localhost буфер обмена браузера недоступен, поэтому есть запасной способ
 	async function copyText(text) {
-		if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+		if (navigator.clipboard && window.isSecureContext) {
+			// браузер может не дать доступ к буферу — тогда копируем по старинке
+			try { return await navigator.clipboard.writeText(text); } catch (error) { /* ниже запасной способ */ }
+		}
 		const area = make('textarea');
 		area.value = text;
 		$('#viewDialog').appendChild(area);
@@ -418,22 +371,7 @@
 		if (!done) throw new Error('копирование недоступно');
 	}
 
-	if ($('#viewSearch')) {
-		$('#viewSearch').addEventListener('input', findInView);
-		$('#viewSearch').addEventListener('keydown', (event) => {
-			if (event.key === 'Enter') stepInView(event.shiftKey ? -1 : 1);
-		});
-		$('#viewPrev').addEventListener('click', () => stepInView(-1));
-		$('#viewNext').addEventListener('click', () => stepInView(1));
-		$('#viewCopy').addEventListener('click', async () => {
-			try {
-				await copyText(view.text);
-				$('#viewCopy span').textContent = 'Скопировано';
-			} catch (error) {
-				toast('Не удалось скопировать: ' + error.message);
-			}
-		});
-	}
+	const viewer = window.createConfigViewer({ load: loadBackup, copy: copyText, openDialog, toast });
 
 	// ─── Настройки ────────────────────────────────────────────────────────────
 	const schedule = $('#scheduleTime');
@@ -801,6 +739,14 @@
 			render();
 		};
 
+		// в двух колонках запоминаем, в какой начали выделять, чтобы не захватить соседнюю
+		$('#cmpBody').addEventListener('mousedown', (event) => {
+			const cell = event.target.closest('.df-cell');
+			const body = event.currentTarget;
+			const right = cell && cell.previousElementSibling !== null;
+			body.classList.toggle('pick-left', !!cell && !right);
+			body.classList.toggle('pick-right', !!right);
+		});
 		device.addEventListener('change', () => { fillVersions(); compare(); });
 		from.addEventListener('change', compare);
 		to.addEventListener('change', compare);

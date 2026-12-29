@@ -571,6 +571,8 @@ const APP = <?= json_encode([
 	'expandIcon' => icon('expand', 13),
 ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 </script>
+<script src="<?= $asset('controls.js') ?>"></script>
+<script src="<?= $asset('viewer.js') ?>"></script>
 <script src="<?= $asset('app.js') ?>"></script>
 </body>
 </html>

@@ -102,20 +102,29 @@ $head = function ($title, $titleId = '') {
 </div>
 
 <div class="dlg-scrim" id="viewDialog" hidden>
-	<div class="dlg mdl wide" role="dialog" aria-label="Просмотр конфигурации">
-		<?php $head('Просмотр конфигурации'); ?>
-		<div class="mdl-b">
-			<div class="mk-bar">
-				<span class="mk-main-col"><b class="mk-title mono" id="viewName"></b><span class="mk-sub" id="viewSize"></span></span>
-				<span class="field" style="width:180px"><input type="search" id="viewSearch" aria-label="Поиск" placeholder="Поиск..." autocomplete="off"></span>
-				<button type="button" class="btn sm icon" id="viewPrev" aria-label="Предыдущее совпадение">←</button>
-				<span class="mono dim" id="viewCounter">0/0</span>
-				<button type="button" class="btn sm icon" id="viewNext" aria-label="Следующее совпадение">→</button>
-				<button type="button" class="btn sm primary" id="viewCopy"><?= icon('copy') ?><span>Копировать</span></button>
+	<div class="dlg vwin" role="dialog" aria-label="Просмотр конфигурации">
+		<div class="vhead">
+			<span class="mk-tile"><?= icon('file', 15) ?></span>
+			<span class="mk-main-col"><b class="mk-title mono" id="viewName"></b><span class="mk-sub" id="viewMeta"></span></span>
+			<div class="seg vmode">
+				<button type="button" data-view="table" aria-pressed="true"><?= icon('table') ?>Таблица</button>
+				<button type="button" data-view="text" aria-pressed="false"><?= icon('code') ?>Текст</button>
 			</div>
-			<div class="mk-code mono" id="viewCode"></div>
+			<span class="field vsearch"><?= icon('search') ?><input type="search" id="viewSearch" aria-label="Поиск" placeholder="Адрес, порт, комментарий" autocomplete="off"><span class="mono dim" id="viewCounter"></span></span>
+			<button type="button" class="btn sm icon" id="viewPrev" aria-label="Предыдущее совпадение" data-text-only hidden><?= icon('chevup') ?></button>
+			<button type="button" class="btn sm icon" id="viewNext" aria-label="Следующее совпадение" data-text-only hidden><?= icon('down') ?></button>
+			<div class="seg" data-text-only hidden>
+				<button type="button" id="viewWrap" aria-pressed="true" title="Переносить длинные строки"><?= icon('wrap') ?>Перенос</button>
+				<button type="button" id="viewJoin" aria-pressed="false" title="Склеить строки, разорванные знаком \">Склеить «\»</button>
+			</div>
+			<button type="button" class="btn sm" id="viewCopy"><?= icon('copy') ?><span>Копировать</span></button>
+			<a class="btn sm icon" id="viewDownload" href="#" aria-label="Скачать" title="Скачать"><?= icon('download') ?></a>
+			<button type="button" class="btn xs" data-act="close" aria-label="Закрыть"><?= icon('x') ?></button>
 		</div>
-		<div class="mdl-f"><span class="spacer"></span><button type="button" class="btn sm" data-act="close">Закрыть</button></div>
+		<div class="vbody">
+			<nav class="toc" id="viewToc" aria-label="Разделы"></nav>
+			<div class="ublocks" id="viewBody" tabindex="0"></div>
+		</div>
 	</div>
 </div>
 

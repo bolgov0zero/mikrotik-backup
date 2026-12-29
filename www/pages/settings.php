@@ -49,7 +49,7 @@ $csrf = '<input type="hidden" name="csrf_token" value="' . csrfToken() . '">';
 				<input type="hidden" name="action" value="update_schedule">
 				<span class="mk-tile"><?= icon('calendar', 15) ?></span>
 				<span class="mk-main-col"><b class="mk-title">Расписание бэкапов</b><span class="mk-sub">Следующий запуск: <?= $backupTime > date('H:i') ? 'сегодня' : 'завтра' ?> в <?= e($backupTime) ?></span></span>
-				<span class="field"><input type="time" name="backup_time" id="scheduleTime" value="<?= e($backupTime) ?>" aria-label="Время бэкапа" required></span>
+				<input type="time" name="backup_time" id="scheduleTime" value="<?= e($backupTime) ?>" aria-label="Время бэкапа" required>
 				<button type="submit" class="btn sm primary" id="scheduleSave" hidden>Сохранить</button>
 			</form>
 		</section>
