@@ -1,5 +1,6 @@
 <?php
 require_once 'config.php';
+requireAuth();
 
 if (!isset($_GET['id'])) {
 	die('ID бэкапа не указан');

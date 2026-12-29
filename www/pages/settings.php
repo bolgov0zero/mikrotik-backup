@@ -1,401 +1,184 @@
 <?php
-$telegramSettings   = getTelegramSettings($db);
-$emailSettings      = getEmailSettings($db);
-$customTemplate     = getCustomTemplate($db);
+$telegramSettings = getTelegramSettings($db);
+$emailSettings    = getEmailSettings($db);
+$customTemplate   = getCustomTemplate($db);
+$backupTime       = getSetting($db, 'backup_schedule_time', '02:00');
+
+$telegramReady = !empty($telegramSettings['bot_token']) && !empty($telegramSettings['chat_id']);
+$emailReady    = !empty($emailSettings['host']) && !empty($emailSettings['to_email']);
+$templateReady = !empty($customTemplate['body']);
+
+// Каналы уведомлений: имя, значок, окно настроек, включён, настроен, пояснение
+$channels = [
+	'telegram' => ['Telegram', 'chat', 'telegramDialog', (bool)$telegramSettings['enabled'], $telegramReady,
+		$telegramReady ? 'Бот отправляет в чат ' . $telegramSettings['chat_id'] : 'Нужны токен бота и ID чата'],
+	'email' => ['Email', 'mail', 'emailDialog', (bool)$emailSettings['enabled'], $emailReady,
+		$emailReady ? $emailSettings['host'] . ' → ' . $emailSettings['to_email'] : 'Отчёты через SMTP: сервер ещё не указан'],
+	'template' => ['Свой шаблон', 'code', 'templateDialog', $customTemplate['enabled'], $templateReady,
+		$customTemplate['enabled'] ? 'Своё сообщение для отправки через n8n в Telegram' : 'Письма уходят в стандартном оформлении'],
+];
+$enabledCount = (int)$channels['telegram'][3] + (int)$channels['email'][3];
+
+$users = [];
+$result = $db->query('SELECT username FROM users ORDER BY username');
+while ($row = $result->fetchArray(SQLITE3_ASSOC)) {
+	$users[] = $row['username'];
+}
+
+// Данные для предпросмотра шаблона: устройства без свежего бэкапа считаются ошибочными
+$deviceList = fetchDevices($db);
+$failedNames = array_column(array_filter($deviceList, fn($d) => !$d['recent']), 'name');
+
+$field = function ($label, $name, $value, $type = 'text', $placeholder = '') {
+	echo '<label class="fl"><span>' . $label . '</span><span class="field"><input type="' . $type . '" name="' . $name . '" value="' . e($value) . '" placeholder="' . e($placeholder) . '" autocomplete="' . ($type === 'password' ? 'new-password' : 'off') . '"></span></label>';
+};
+$dialogHead = function ($title) {
+	echo '<div class="mdl-h"><h3>' . $title . '</h3><button type="button" class="btn xs" data-act="close" aria-label="Закрыть">' . icon('x') . '</button></div>';
+};
+$dialogFoot = function ($test = '') {
+	echo '<div class="mdl-f">' . ($test ? '<button type="button" class="btn" data-act="' . $test . '">Проверить</button>' : '')
+		. '<span class="spacer"></span><button type="button" class="btn" data-act="close">Отмена</button><button type="submit" class="btn primary">Сохранить</button></div>';
+};
+$csrf = '<input type="hidden" name="csrf_token" value="' . csrfToken() . '">';
 ?>
-
-<div class="settings-page">
-
-	<!-- Автоматизация -->
-	<div class="settings-section-group">
-		<div class="settings-section-label">Автоматизация</div>
-		<div class="settings-card">
-			<div class="settings-row">
-				<div class="settings-row-icon">
-					<span class="icon icon-schedule"></span>
-				</div>
-				<div class="settings-row-text">
-					<div class="settings-row-title">Расписание бэкапов</div>
-					<div class="settings-row-desc">Ежедневное автоматическое копирование</div>
-				</div>
-				<div class="settings-row-control">
-					<form method="POST" style="display:flex; align-items:center; gap:0.5rem;">
-						<input type="hidden" name="action" value="update_schedule">
-						<input type="time" name="backup_time" class="form-control"
-							   value="<?= htmlspecialchars($backupScheduleTime) ?>"
-							   required style="width:110px;">
-						<button type="submit" class="btn btn-primary btn-sm">Сохранить</button>
-					</form>
-				</div>
-			</div>
-		</div>
-	</div>
-
-	<!-- Уведомления -->
-	<div class="settings-section-group">
-		<div class="settings-section-label">Уведомления</div>
-		<div class="settings-card">
-			<form method="POST" id="telegramForm">
-				<input type="hidden" name="action" value="save_telegram">
-
-				<div class="settings-row">
-					<div class="settings-row-icon">
-						<span class="icon icon-telegram"></span>
-					</div>
-					<div class="settings-row-text">
-						<div class="settings-row-title">Telegram уведомления</div>
-						<div class="settings-row-desc">Оповещения о бэкапах и ошибках</div>
-					</div>
-					<div class="settings-row-control">
-						<label class="toggle">
-							<input type="checkbox" name="enabled" value="1"
-								   <?= $telegramSettings['enabled'] ? 'checked' : '' ?>>
-							<span class="toggle-slider"></span>
-						</label>
-					</div>
-				</div>
-
-				<div class="settings-form-area">
-					<div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem; margin-bottom:0.75rem;">
-						<div class="form-group" style="margin-bottom:0;">
-							<label>Токен бота</label>
-							<input type="password" name="bot_token" class="form-control"
-								   value="<?= htmlspecialchars($telegramSettings['bot_token']) ?>"
-								   placeholder="1234567890:ABC..."
-								   id="botTokenInput"
-								   onfocus="this.type='text'"
-								   onblur="this.type='password'">
-						</div>
-						<div class="form-group" style="margin-bottom:0;">
-							<label>ID чата</label>
-							<input type="text" name="chat_id" class="form-control"
-								   value="<?= htmlspecialchars($telegramSettings['chat_id']) ?>"
-								   placeholder="-100123456789">
-						</div>
-					</div>
-					<div style="display:flex; gap:0.5rem;">
-						<button type="submit" class="btn btn-primary btn-sm">Сохранить</button>
-						<button type="button" class="btn btn-outline btn-sm" onclick="testTelegramConnection()">Проверить</button>
-					</div>
-				</div>
+<div class="mk-set">
+	<div class="mk-col">
+		<section class="mk-card">
+			<form class="mk-row" method="POST">
+				<?= $csrf ?>
+				<input type="hidden" name="action" value="update_schedule">
+				<span class="mk-tile"><?= icon('calendar', 15) ?></span>
+				<span class="mk-main-col"><b class="mk-title">Расписание бэкапов</b><span class="mk-sub">Следующий запуск: <?= $backupTime > date('H:i') ? 'сегодня' : 'завтра' ?> в <?= e($backupTime) ?></span></span>
+				<span class="field"><input type="time" name="backup_time" id="scheduleTime" value="<?= e($backupTime) ?>" aria-label="Время бэкапа" required></span>
+				<button type="submit" class="btn sm primary" id="scheduleSave" hidden>Сохранить</button>
 			</form>
-		</div>
+		</section>
 
-	<!-- Email -->
-	<div class="settings-card">
-		<form method="POST" id="emailForm">
-			<input type="hidden" name="action" value="save_email">
-
-			<div class="settings-row">
-				<div class="settings-row-icon">
-					<span class="icon icon-email"></span>
-				</div>
-				<div class="settings-row-text">
-					<div class="settings-row-title">Email уведомления</div>
-					<div class="settings-row-desc">Отправка отчётов через SMTP</div>
-				</div>
-				<div class="settings-row-control">
-					<label class="toggle">
-						<input type="checkbox" name="email_enabled" value="1"
-							   <?= $emailSettings['enabled'] ? 'checked' : '' ?>>
-						<span class="toggle-slider"></span>
-					</label>
-				</div>
-			</div>
-
-			<div class="settings-form-area">
-				<div style="display:grid;grid-template-columns:1fr 120px 100px;gap:0.5rem;margin-bottom:0.625rem;">
-					<div class="form-group" style="margin-bottom:0;">
-						<label>SMTP хост</label>
-						<input type="text" name="email_host" class="form-control"
-							   value="<?= htmlspecialchars($emailSettings['host']) ?>"
-							   placeholder="smtp.gmail.com">
-					</div>
-					<div class="form-group" style="margin-bottom:0;">
-						<label>Порт</label>
-						<input type="number" name="email_port" class="form-control"
-							   value="<?= (int)$emailSettings['port'] ?: 587 ?>"
-							   min="1" max="65535">
-					</div>
-					<div class="form-group" style="margin-bottom:0;">
-						<label>Шифрование</label>
-						<select name="email_encryption" class="form-control">
-							<option value="tls"  <?= $emailSettings['encryption']==='tls'  ? 'selected':'' ?>>TLS</option>
-							<option value="ssl"  <?= $emailSettings['encryption']==='ssl'  ? 'selected':'' ?>>SSL</option>
-							<option value="none" <?= $emailSettings['encryption']==='none' ? 'selected':'' ?>>Нет</option>
-						</select>
-					</div>
-				</div>
-
-				<div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:0.625rem;">
-					<div class="form-group" style="margin-bottom:0;">
-						<label>Логин SMTP</label>
-						<input type="text" name="email_username" class="form-control"
-							   value="<?= htmlspecialchars($emailSettings['username']) ?>"
-							   placeholder="user@example.com">
-					</div>
-					<div class="form-group" style="margin-bottom:0;">
-						<label>Пароль SMTP</label>
-						<input type="password" name="email_password" class="form-control"
-							   value="<?= htmlspecialchars($emailSettings['password']) ?>"
-							   placeholder="••••••••"
-							   onfocus="this.type='text'"
-							   onblur="this.type='password'">
-					</div>
-				</div>
-
-				<div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:0.625rem;">
-					<div class="form-group" style="margin-bottom:0;">
-						<label>От кого (email)</label>
-						<input type="email" name="email_from_email" class="form-control"
-							   value="<?= htmlspecialchars($emailSettings['from_email']) ?>"
-							   placeholder="backup@example.com">
-					</div>
-					<div class="form-group" style="margin-bottom:0;">
-						<label>От кого (имя)</label>
-						<input type="text" name="email_from_name" class="form-control"
-							   value="<?= htmlspecialchars($emailSettings['from_name'] ?: 'MikroTik Backup') ?>"
-							   placeholder="MikroTik Backup">
-					</div>
-				</div>
-
-				<div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:0.75rem;">
-					<div class="form-group" style="margin-bottom:0;">
-						<label>Кому (получатель)</label>
-						<input type="email" name="email_to" class="form-control"
-							   value="<?= htmlspecialchars($emailSettings['to_email']) ?>"
-							   placeholder="admin@example.com">
-					</div>
-					<div class="form-group" style="margin-bottom:0;">
-						<label>Тема письма</label>
-						<input type="text" name="email_subject" class="form-control"
-							   value="<?= htmlspecialchars($emailSettings['subject'] ?: 'MikroTik Backup Report') ?>"
-							   placeholder="MikroTik Backup Report">
-					</div>
-				</div>
-
-				<div style="display:flex;gap:0.5rem;">
-					<button type="submit" class="btn btn-primary btn-sm">Сохранить</button>
-					<button type="button" class="btn btn-outline btn-sm" onclick="testEmailConnection()">Проверить</button>
-				</div>
-			</div>
-		</form>
-	</div>
-	<!-- Кастомный шаблон -->
-	<div class="settings-card">
-		<form method="POST" id="customTemplateForm">
-			<input type="hidden" name="action" value="save_custom_template">
-
-			<div class="settings-row">
-				<div class="settings-row-icon">
-					<span class="icon icon-email"></span>
-				</div>
-				<div class="settings-row-text">
-					<div class="settings-row-title">Кастомный шаблон</div>
-					<div class="settings-row-desc">HTML-шаблон для отправки через n8n в Telegram</div>
-				</div>
-				<div class="settings-row-control">
-					<label class="toggle">
-						<input type="checkbox" name="custom_template_enabled" value="1" id="customTemplateToggle"
-							   <?= $customTemplate['enabled'] ? 'checked' : '' ?>>
-						<span class="toggle-slider"></span>
-					</label>
-				</div>
-			</div>
-
-			<div class="settings-form-area" id="customTemplateArea" style="<?= $customTemplate['enabled'] ? '' : 'display:none;' ?>">
-				<div class="form-group" style="margin-bottom:0.5rem;">
-					<label>Шаблон письма</label>
-					<textarea name="custom_template_body" class="form-control"
-							  rows="7"
-							  placeholder="Введите HTML-шаблон..."
-							  style="font-family:monospace;font-size:13px;resize:vertical;"><?= htmlspecialchars($customTemplate['body']) ?></textarea>
-				</div>
-				<div style="font-size:12px;color:#888;margin-bottom:0.75rem;">
-					Переменные:
-					<code style="background:#f0f0f0;padding:1px 5px;border-radius:3px;">{{success_count}}</code>
-					<code style="background:#f0f0f0;padding:1px 5px;border-radius:3px;">{{error_count}}</code>
-					<code style="background:#f0f0f0;padding:1px 5px;border-radius:3px;">{{device_count}}</code>
-					<code style="background:#f0f0f0;padding:1px 5px;border-radius:3px;">{{date}}</code>
-					<code style="background:#f0f0f0;padding:1px 5px;border-radius:3px;">{{time}}</code>
-					<code style="background:#f0f0f0;padding:1px 5px;border-radius:3px;">{{error_block}}</code>
-					&nbsp;·&nbsp; Теги: <code style="background:#f0f0f0;padding:1px 5px;border-radius:3px;">&lt;b&gt;</code>
-					<code style="background:#f0f0f0;padding:1px 5px;border-radius:3px;">&lt;i&gt;</code>
-					<code style="background:#f0f0f0;padding:1px 5px;border-radius:3px;">&lt;blockquote&gt;</code>
-				</div>
-
-				<div class="form-group" style="margin-bottom:0.5rem;">
-					<label>Блок ошибок <span style="font-weight:400;color:#888;">(подставляется в <code style="background:#f0f0f0;padding:1px 4px;border-radius:3px;">{{error_block}}</code>, только если есть ошибки)</span></label>
-					<textarea name="custom_template_error_block" class="form-control"
-							  rows="4"
-							  placeholder="Пример: Устройства с ошибками:&#10;{{failed_devices}}"
-							  style="font-family:monospace;font-size:13px;resize:vertical;"><?= htmlspecialchars($customTemplate['error_block']) ?></textarea>
-				</div>
-				<div style="font-size:12px;color:#888;margin-bottom:0.75rem;">
-					Переменная внутри блока ошибок:
-					<code style="background:#f0f0f0;padding:1px 5px;border-radius:3px;">{{failed_devices}}</code> — список устройств, каждое с новой строки
-				</div>
-
-				<button type="submit" class="btn btn-primary btn-sm">Сохранить</button>
-			</div>
-		</form>
-	</div>
-	</div><!-- /settings-section-group Уведомления -->
-
-	<!-- Пользователи -->
-	<div class="settings-section-group">
-		<div class="settings-section-label">Пользователи</div>
-		<div class="settings-card">
-
-			<!-- Список существующих пользователей -->
-			<?php
-			$users = $db->query('SELECT * FROM users ORDER BY username');
-			while ($user = $users->fetchArray(SQLITE3_ASSOC)):
-				$isCurrentUser = $user['username'] === $_SESSION['username'];
-				$initial = strtoupper(mb_substr($user['username'], 0, 1));
+		<section class="mk-card">
+			<div class="mk-card-h"><h3>Уведомления</h3><span class="grow"></span><span class="dim mk-small" id="channelSummary">Включено каналов: <?= $enabledCount ?> из 2</span></div>
+			<?php foreach ($channels as $key => [$name, $iconName, $dialog, $enabled, $ready, $info]):
+				$statusText = !$enabled ? 'Выключено' : ($ready ? 'Включено' : 'Не настроено');
+				$statusClass = !$enabled ? 'b-mute' : ($ready ? 'b-ok' : 'b-warn');
 			?>
-			<div class="settings-row">
-				<div class="user-avatar" style="width:32px;height:32px;font-size:0.75rem;flex-shrink:0;">
-					<?= $initial ?>
+				<div class="mk-row" data-channel="<?= $key ?>" data-ready="<?= $ready ? '1' : '0' ?>" data-dialog="<?= $dialog ?>">
+					<span class="mk-tile<?= $enabled ? '' : ' off' ?>"><?= icon($iconName, 15) ?></span>
+					<span class="mk-main-col"><span class="mk-line"><b class="mk-title"><?= $name ?></b><span class="badge <?= $statusClass ?>" data-status><?= $statusText ?></span></span><span class="mk-sub"><?= e($info) ?></span></span>
+					<button type="button" class="btn sm" data-act="open" data-dialog="<?= $dialog ?>" aria-label="Настроить: <?= $name ?>">Настроить</button>
+					<label class="sw"><input type="checkbox" data-toggle aria-label="<?= $name ?>"<?= $enabled ? ' checked' : '' ?>><i></i></label>
 				</div>
-				<div class="settings-row-text">
-					<div class="settings-row-title"><?= htmlspecialchars($user['username']) ?></div>
-					<?php if ($isCurrentUser): ?>
-						<div class="settings-row-desc">Текущая сессия</div>
-					<?php endif; ?>
-				</div>
-				<div class="settings-row-control">
-					<?php if (!$isCurrentUser): ?>
-						<button type="button" class="btn btn-danger btn-sm"
-								onclick="deleteUser('<?= htmlspecialchars($user['username']) ?>')">
-							Удалить
-						</button>
-					<?php endif; ?>
-				</div>
-			</div>
-			<?php endwhile; ?>
-
-			<!-- Добавить пользователя -->
-			<div class="settings-form-area">
-				<div class="subsection-title">Добавить пользователя</div>
-				<form method="POST">
-					<input type="hidden" name="action" value="add_user">
-					<div style="display:grid; grid-template-columns:1fr 1fr auto; gap:0.5rem; align-items:end;">
-						<div class="form-group" style="margin-bottom:0;">
-							<label>Логин</label>
-							<input type="text" name="username" class="form-control" placeholder="username" required>
-						</div>
-						<div class="form-group" style="margin-bottom:0;">
-							<label>Пароль</label>
-							<input type="password" name="password" class="form-control" placeholder="••••••••" required>
-						</div>
-						<button type="submit" class="btn btn-primary btn-sm" style="height:32px;">
-							<span class="icon icon-add"></span>
-							Добавить
-						</button>
-					</div>
-				</form>
-			</div>
-		</div>
+			<?php endforeach; ?>
+		</section>
 	</div>
 
-	<!-- Безопасность -->
-	<div class="settings-section-group">
-		<div class="settings-section-label">Безопасность</div>
-		<div class="settings-card">
-			<div class="settings-row">
-				<div class="settings-row-icon">
-					<span class="icon icon-security"></span>
+	<div class="mk-col">
+		<section class="mk-card">
+			<div class="mk-card-h"><h3>Пользователи</h3><span class="grow"></span><button type="button" class="btn sm" data-act="open" data-dialog="userDialog"><?= icon('plus', 13) ?>Добавить</button></div>
+			<?php foreach ($users as $name): $me = $name === $_SESSION['username']; ?>
+				<div class="mk-row">
+					<span class="mk-av"><?= e(mb_strtoupper(mb_substr($name, 0, 1))) ?></span>
+					<span class="mk-main-col"><b class="mk-title"><?= e($name) ?></b><span class="mk-sub"><?= $me ? 'Это вы · текущая сессия' : 'Может входить в систему' ?></span></span>
+					<?php if ($me): ?>
+						<button type="button" class="btn sm" data-act="open" data-dialog="passwordDialog"><?= icon('key', 13) ?>Сменить пароль</button>
+					<?php else: ?>
+						<button type="button" class="btn sm icon danger" data-act="delete-user" data-name="<?= e($name) ?>" aria-label="Удалить <?= e($name) ?>" title="Удалить"><?= icon('trash') ?></button>
+					<?php endif; ?>
 				</div>
-				<div class="settings-row-text">
-					<div class="settings-row-title">Сменить пароль</div>
-					<div class="settings-row-desc">Пользователь: <?= htmlspecialchars($_SESSION['username']) ?></div>
-				</div>
-			</div>
-			<div class="settings-form-area">
-				<form method="POST" style="display:flex; gap:0.5rem; align-items:end;">
-					<input type="hidden" name="action" value="change_password">
-					<div class="form-group" style="margin-bottom:0; flex:1;">
-						<label>Новый пароль</label>
-						<input type="password" name="new_password" class="form-control"
-							   placeholder="Введите новый пароль" required>
-					</div>
-					<button type="submit" class="btn btn-primary btn-sm" style="height:32px;">Сменить</button>
-				</form>
-			</div>
-		</div>
+			<?php endforeach; ?>
+		</section>
 	</div>
-
 </div>
 
-<script>
-function testTelegramConnection() {
-	const form = document.getElementById('telegramForm');
-	const formData = new FormData(form);
+<div class="dlg-scrim" id="telegramDialog" hidden>
+	<div class="dlg mdl" role="dialog" aria-label="Telegram уведомления" style="width:440px">
+		<?php $dialogHead('Telegram уведомления'); ?>
+		<form method="POST">
+			<?= $csrf ?>
+			<input type="hidden" name="action" value="save_telegram">
+			<div class="mdl-b">
+				<?php $field('Токен бота', 'bot_token', $telegramSettings['bot_token'], 'password', '1234567890:ABC...'); ?>
+				<?php $field('ID чата', 'chat_id', $telegramSettings['chat_id'], 'text', '-100123456789'); ?>
+				<div class="mk-notice" data-result role="status" hidden></div>
+			</div>
+			<?php $dialogFoot('test-telegram'); ?>
+		</form>
+	</div>
+</div>
 
-	const testForm = document.createElement('form');
-	testForm.method = 'POST';
-	testForm.style.display = 'none';
+<div class="dlg-scrim" id="emailDialog" hidden>
+	<div class="dlg mdl" role="dialog" aria-label="Email уведомления" style="width:620px">
+		<?php $dialogHead('Email уведомления'); ?>
+		<form method="POST">
+			<?= $csrf ?>
+			<input type="hidden" name="action" value="save_email">
+			<div class="mdl-b">
+				<div class="mk-cols3">
+					<?php $field('SMTP хост', 'email_host', $emailSettings['host'], 'text', 'smtp.gmail.com'); ?>
+					<?php $field('Порт', 'email_port', (int)$emailSettings['port'] ?: 587, 'number'); ?>
+					<label class="fl"><span>Шифрование</span><select class="mk-select" name="email_encryption">
+						<?php foreach (['tls' => 'TLS', 'ssl' => 'SSL', 'none' => 'Нет'] as $value => $title): ?>
+							<option value="<?= $value ?>"<?= $emailSettings['encryption'] === $value ? ' selected' : '' ?>><?= $title ?></option>
+						<?php endforeach; ?>
+					</select></label>
+				</div>
+				<div class="mk-cols2">
+					<?php
+					$field('Логин SMTP', 'email_username', $emailSettings['username'], 'text', 'user@example.com');
+					$field('Пароль SMTP', 'email_password', $emailSettings['password'], 'password', '••••••••');
+					$field('От кого (email)', 'email_from_email', $emailSettings['from_email'], 'email', 'backup@example.com');
+					$field('От кого (имя)', 'email_from_name', $emailSettings['from_name'] ?: 'MikroTik Backup');
+					$field('Кому (получатель)', 'email_to', $emailSettings['to_email'], 'email', 'admin@example.com');
+					$field('Тема письма', 'email_subject', $emailSettings['subject'] ?: 'MikroTik Backup Report');
+					?>
+				</div>
+				<div class="mk-notice" data-result role="status" hidden></div>
+			</div>
+			<?php $dialogFoot('test-email'); ?>
+		</form>
+	</div>
+</div>
 
-	[['action','test_telegram'],['bot_token',formData.get('bot_token')],['chat_id',formData.get('chat_id')]].forEach(([n,v]) => {
-		const i = document.createElement('input');
-		i.name = n; i.value = v;
-		testForm.appendChild(i);
-	});
+<div class="dlg-scrim" id="templateDialog" hidden>
+	<div class="dlg mdl wide" role="dialog" aria-label="Свой шаблон уведомления" style="width:940px">
+		<?php $dialogHead('Свой шаблон уведомления'); ?>
+		<form method="POST">
+			<?= $csrf ?>
+			<input type="hidden" name="action" value="save_custom_template">
+			<div class="mdl-b">
+				<div class="mk-tpl">
+					<div class="mk-col">
+						<label class="fl"><span>Шаблон письма</span><textarea class="ta mono" rows="9" name="custom_template_body" id="tplBody" placeholder="Введите HTML-шаблон..."><?= e($customTemplate['body']) ?></textarea></label>
+						<label class="fl"><span>Блок ошибок: подставляется в {{error_block}}, только если есть ошибки</span><textarea class="ta mono" rows="4" name="custom_template_error_block" id="tplError" placeholder="Пример: Устройства с ошибками: {{failed_devices}}"><?= e($customTemplate['error_block']) ?></textarea></label>
+						<div class="mk-vars"><span class="dim">Вставить:</span>
+							<?php foreach (['{{success_count}}', '{{error_count}}', '{{device_count}}', '{{date}}', '{{time}}', '{{error_block}}', '{{failed_devices}}', '<b>', '<i>', '<blockquote>'] as $variable): ?>
+								<button type="button" class="badge b-mute mono mk-var" data-insert="<?= e($variable) ?>"><?= e($variable) ?></button>
+							<?php endforeach; ?>
+						</div>
+					</div>
+					<div class="mk-col">
+						<span class="mk-cap">Как выглядит в Telegram</span>
+						<div class="mk-bubble" id="tplPreview"
+							data-devices="<?= count($deviceList) ?>"
+							data-failed="<?= e(json_encode(array_values($failedNames), JSON_UNESCAPED_UNICODE)) ?>"></div>
+						<span class="dim mk-small"><?= $failedNames ? 'Пример на ваших устройствах, с ошибкой: ' . e(implode(', ', $failedNames)) : 'Пример на ваших устройствах: ошибок нет, блок ошибок не показывается' ?></span>
+					</div>
+				</div>
+			</div>
+			<?php $dialogFoot(); ?>
+		</form>
+	</div>
+</div>
 
-	document.body.appendChild(testForm);
-	testForm.submit();
-}
-
-function testEmailConnection() {
-	const form = document.getElementById('emailForm');
-	const formData = new FormData(form);
-
-	const testForm = document.createElement('form');
-	testForm.method = 'POST';
-	testForm.style.display = 'none';
-
-	const fields = [
-		['action',           'test_email'],
-		['email_host',       formData.get('email_host')],
-		['email_port',       formData.get('email_port')],
-		['email_encryption', formData.get('email_encryption')],
-		['email_username',   formData.get('email_username')],
-		['email_password',   formData.get('email_password')],
-		['email_from_email', formData.get('email_from_email')],
-		['email_from_name',  formData.get('email_from_name')],
-		['email_to',         formData.get('email_to')],
-		['email_subject',    formData.get('email_subject')],
-	];
-
-	fields.forEach(([n, v]) => {
-		const i = document.createElement('input');
-		i.name = n; i.value = v || '';
-		testForm.appendChild(i);
-	});
-
-	document.body.appendChild(testForm);
-	testForm.submit();
-}
-
-document.getElementById('customTemplateToggle').addEventListener('change', function() {
-	document.getElementById('customTemplateArea').style.display = this.checked ? '' : 'none';
-});
-
-function deleteUser(username) {
-	if (!confirm(`Удалить пользователя "${username}"?`)) return;
-
-	const form = document.createElement('form');
-	form.method = 'POST';
-	form.style.display = 'none';
-
-	[['action','delete_user'],['username',username]].forEach(([n,v]) => {
-		const i = document.createElement('input');
-		i.name = n; i.value = v;
-		form.appendChild(i);
-	});
-
-	document.body.appendChild(form);
-	form.submit();
-}
-</script>
+<div class="dlg-scrim" id="userDialog" hidden>
+	<div class="dlg mdl" role="dialog" aria-label="Новый пользователь" style="width:400px">
+		<?php $dialogHead('Новый пользователь'); ?>
+		<form method="POST">
+			<?= $csrf ?>
+			<input type="hidden" name="action" value="add_user">
+			<div class="mdl-b">
+				<label class="fl"><span>Логин</span><span class="field"><input type="text" name="username" placeholder="username" autocomplete="off" required></span></label>
+				<label class="fl"><span>Пароль</span><span class="field"><input type="password" name="password" placeholder="••••••••" autocomplete="new-password" required></span></label>
+			</div>
+			<div class="mdl-f"><span class="spacer"></span><button type="button" class="btn" data-act="close">Отмена</button><button type="submit" class="btn primary">Добавить</button></div>
+		</form>
+	</div>
+</div>

@@ -1,5 +1,6 @@
 <?php
 require_once 'config.php';
+requireAuth();
 
 if (!isset($_GET['id'])) {
 	echo json_encode(['success' => false, 'error' => 'ID бэкапа не указан']);

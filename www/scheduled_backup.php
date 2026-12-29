@@ -1,237 +1,65 @@
 <?php
-// Устанавливаем временную зону сервера
-date_default_timezone_set('Europe/Moscow');
-
 require_once 'config.php';
 
 // Функция для логирования в файл (для cron)
 function logToFile($message) {
 	$logFile = '/var/www/html/backup_scheduler.log';
+	// При превышении 1 МБ лог переименовывается в .1 (хранится одна старая копия)
+	if (is_file($logFile) && filesize($logFile) > 1024 * 1024) {
+		@rename($logFile, $logFile . '.1');
+	}
 	$timestamp = date('Y-m-d H:i:s');
 	$logMessage = "[{$timestamp}] {$message}\n";
 	file_put_contents($logFile, $logMessage, FILE_APPEND | LOCK_EX);
 }
 
-// Функция для проверки нужно ли запускать бэкап
-function shouldRunScheduledBackup() {
-	try {
-		$db = initDatabase();
-		$backupTime = getSetting($db, 'backup_schedule_time', '02:00');
-		$currentTime = date('H:i');
-		
-		logToFile("Проверка расписания: текущее время {$currentTime}, настроенное время {$backupTime}");
-		
-		// Сравниваем время как строки для точного совпадения
-		if ($currentTime === $backupTime) {
-			// Проверяем блокировку - выполнялся ли уже бэкап в это время сегодня
-			$lastBackupDate = getSetting($db, 'last_scheduled_backup_date', '');
-			$lastBackupTime = getSetting($db, 'last_scheduled_backup_time', '');
-			$today = date('Y-m-d');
-			
-			// Если бэкап уже выполнялся сегодня в это же время - пропускаем
-			if ($lastBackupDate === $today && $lastBackupTime === $backupTime) {
-				logToFile("Бэкап уже выполнялся сегодня в {$backupTime}, пропускаем");
-				$db->close();
-				return false;
-			}
-			
-			logToFile("Время соответствует расписанию, запускаем бэкап");
-			$db->close();
-			return true;
-		}
-		
-		logToFile("Время не соответствует расписанию для выполнения бэкапа");
-		$db->close();
-		return false;
-		
-	} catch (Exception $e) {
-		logToFile("Ошибка при проверке расписания: " . $e->getMessage());
-		return false;
-	}
-}
-
-// Функция для обновления времени последнего бэкапа
-function updateLastBackupTime($db) {
+// Возвращает дату запуска по расписанию, если пора выполнять бэкап, иначе null.
+// Пропущенный запуск догоняется в течение часа.
+function dueBackupDate($db) {
 	$backupTime = getSetting($db, 'backup_schedule_time', '02:00');
-	$today = date('Y-m-d');
-	
-	// Обновляем настройки времени последнего бэкапа
-	setSetting($db, 'last_scheduled_backup_date', $today);
-	setSetting($db, 'last_scheduled_backup_time', $backupTime);
-	
-	logToFile("Обновлено время последнего бэкапа: {$today} {$backupTime}");
+	$now = time();
+	$slot = strtotime(date('Y-m-d') . ' ' . $backupTime);
+	if ($slot > $now) {
+		$slot = strtotime('-1 day', $slot);
+	}
+	if ($now - $slot >= 3600) {
+		return null;
+	}
+
+	$date = date('Y-m-d', $slot);
+	if (getSetting($db, 'last_scheduled_backup_date', '') === $date
+		&& getSetting($db, 'last_scheduled_backup_time', '') === $backupTime) {
+		return null;
+	}
+	return $date;
 }
 
 // Основная логика
 try {
-	logToFile("=== НАЧАЛО ПРОВЕРКИ РАСПИСАНИЯ БЭКАПА ===");
-	
-	// Проверяем нужно ли запускать бэкап
-	if (shouldRunScheduledBackup()) {
-		logToFile(">>> ЗАПУСК МАССОВОГО БЭКАПА <<<");
-		
-		// Получаем список устройств
-		$db = initDatabase();
-		
-		// Сначала получаем все устройства в массив
-		$devicesResult = $db->query('SELECT * FROM devices');
-		$devices = [];
-		while ($device = $devicesResult->fetchArray(SQLITE3_ASSOC)) {
-			$devices[] = $device;
-		}
-		
-		$deviceCount = count($devices);
-		logToFile("Обнаружено устройств: {$deviceCount}");
-		
-		if ($deviceCount == 0) {
+	$db = initDatabase();
+	$dueDate = dueBackupDate($db);
+
+	if ($dueDate !== null) {
+		// Отмечаем запуск сразу, чтобы cron через минуту не начал второй бэкап
+		setSetting($db, 'last_scheduled_backup_date', $dueDate);
+		setSetting($db, 'last_scheduled_backup_time', getSetting($db, 'backup_schedule_time', '02:00'));
+
+		if ($db->querySingle('SELECT COUNT(*) FROM devices') == 0) {
 			logToFile("Прерывание: нет устройств для бэкапа");
-			$db->close();
-			exit;
-		}
-		
-		$successCount = 0;
-		$errorCount = 0;
-		$processedDevices = [];
-		$failedDevices = []; // Массив для устройств с ошибками
-		
-		// Теперь обрабатываем каждое устройство из массива
-		foreach ($devices as $device) {
-			$deviceInfo = "{$device['name']} ({$device['ip']}:{$device['port']})";
-			logToFile("Обработка устройства: {$deviceInfo}");
-			$processedDevices[] = $device['name'];
-			
-			$deviceHasError = false; // Флаг ошибок для текущего устройства
-			
-			// Создаем полный бэкап
-			logToFile("  Создание полного бэкапа...");
-			$fullResult = createMikrotikBackup($device, 'full');
-			
-			if ($fullResult['success']) {
-				$stmt = $db->prepare('INSERT INTO backups (device_id, type, filename, ros_version) VALUES (?, ?, ?, ?)');
-				$stmt->bindValue(1, $device['id'], SQLITE3_INTEGER);
-				$stmt->bindValue(2, 'full', SQLITE3_TEXT);
-				$stmt->bindValue(3, $fullResult['filename'], SQLITE3_TEXT);
-				$stmt->bindValue(4, $fullResult['ros_version'], SQLITE3_TEXT);
-				
-				if ($stmt->execute()) {
-					$successCount++;
-					logToFile("  ✓ Полный бэкап создан и записан в БД: {$fullResult['filename']}");
-				} else {
-					$errorCount++;
-					$deviceHasError = true;
-					logToFile("  ✗ Ошибка записи полного бэкапа в БД: {$fullResult['filename']}");
-				}
-			} else {
-				$errorCount++;
-				$deviceHasError = true;
-				logToFile("  ✗ Ошибка полного бэкапа: {$fullResult['error']}");
-			}
-			
-			// Небольшая пауза между бэкапами
-			sleep(2);
-			
-			// Создаем экспорт конфигурации
-			logToFile("  Создание экспорта конфигурации...");
-			$configResult = createMikrotikBackup($device, 'config');
-			
-			if ($configResult['success']) {
-				$stmt = $db->prepare('INSERT INTO backups (device_id, type, filename, ros_version) VALUES (?, ?, ?, ?)');
-				$stmt->bindValue(1, $device['id'], SQLITE3_INTEGER);
-				$stmt->bindValue(2, 'config', SQLITE3_TEXT);
-				$stmt->bindValue(3, $configResult['filename'], SQLITE3_TEXT);
-				$stmt->bindValue(4, $configResult['ros_version'], SQLITE3_TEXT);
-				
-				if ($stmt->execute()) {
-					$successCount++;
-					logToFile("  ✓ Экспорт конфигурации создан и записан в БД: {$configResult['filename']}");
-				} else {
-					$errorCount++;
-					$deviceHasError = true;
-					logToFile("  ✗ Ошибка записи экспорта в БД: {$configResult['filename']}");
-				}
-			} else {
-				$errorCount++;
-				$deviceHasError = true;
-				logToFile("  ✗ Ошибка экспорта конфигурации: {$configResult['error']}");
-			}
-			
-			// Если у устройства были ошибки, добавляем в список проблемных
-			if ($deviceHasError) {
-				$failedDevices[] = $device['name'];
-			}
-			
-			// Пауза между устройствами
-			sleep(3);
-		}
-		
-		$message = "Автоматический бэкап завершен. Успешно: {$successCount}, Ошибок: {$errorCount}";
-		logToFile(">>> РЕЗУЛЬТАТ БЭКАПА: {$message} <<<");
-		
-		// Обновляем время последнего бэкапа
-		updateLastBackupTime($db);
-		
-		// Логируем в базу для отображения в интерфейсе
-		logActivity($db, 'scheduled_backup', $message);
-		
-		// Отправляем уведомление в Telegram
-		$telegram_message = "<b>Автоматический бэкап MikroTik</b>\n";
-		$telegram_message .= "<b>Время:</b> <i>" . date('Y-m-d H:i:s') . "</i>\n\n";
-		$telegram_message .= "<blockquote><b>Успешно:</b> <i>{$successCount}</i>\n";
-		$telegram_message .= "<b>Ошибок:</b> <i>{$errorCount}</i></blockquote>\n";
-		
-		if ($errorCount > 0 && !empty($failedDevices)) {
-			$telegram_message .= "\n<b>ВНИМАНИЕ!</b>\n<i>Есть ошибки при выполнении бэкапа!</i>\n\n";
-			$telegram_message .= "<b>Устройства с ошибками:</b>\n";
-			
-			$formattedFailedDevices = [];
-			foreach ($failedDevices as $device) {
-				$formattedFailedDevices[] = "<i>{$device}</i>";
-			}
-			
-			$telegram_message .= "<blockquote>" . implode(', ', $formattedFailedDevices) . "</blockquote>";
-		}
-		
-		// Отправляем уведомление в Telegram
-		$telegramSent = sendTelegramNotification($telegram_message);
-		if ($telegramSent) {
-			logToFile("✅ Уведомление отправлено в Telegram");
 		} else {
-			logToFile("ℹ️ Уведомление в Telegram не отправлено (возможно, не настроено)");
+			logToFile(">>> ЗАПУСК МАССОВОГО БЭКАПА <<<");
+			$result = createMassBackup($db, 'logToFile');
+
+			$message = "Автоматический бэкап завершен. Успешно: {$result['success_count']}, Ошибок: {$result['error_count']}";
+			logToFile(">>> РЕЗУЛЬТАТ БЭКАПА: {$message} <<<");
+			logActivity($db, 'scheduled_backup', $message);
+
+			sendBackupReport($db, 'Автоматический бэкап MikroTik', $result, 'logToFile');
 		}
-
-		// Отправляем уведомление на Email
-		$emailCfg  = getEmailSettings($db);
-		$customTpl = getCustomTemplate($db);
-		logToFile("Email: enabled={$emailCfg['enabled']}, host={$emailCfg['host']}, to={$emailCfg['to_email']}");
-		logToFile("Custom template: enabled=" . ($customTpl['enabled'] ? '1' : '0') . ", body_len=" . strlen($customTpl['body']));
-
-		if (!$emailCfg['enabled'] || empty($emailCfg['host']) || empty($emailCfg['to_email'])) {
-			logToFile("ℹ️ Email не отправлен: уведомления отключены или не настроены");
-		} else {
-			if ($customTpl['enabled'] && !empty($customTpl['body'])) {
-				logToFile("Используется кастомный шаблон");
-				$emailHtml  = applyCustomTemplate($customTpl['body'], $successCount, $errorCount, $deviceCount, $failedDevices, $customTpl['error_block']);
-				$emailResult = smtpSend($emailCfg, $emailCfg['to_email'], $emailCfg['subject'] ?: 'MikroTik Backup Report', $emailHtml);
-			} else {
-				logToFile("Используется стандартный шаблон");
-				$emailHtml   = buildBackupEmailBody($successCount, $errorCount, $failedDevices, $deviceCount);
-				$emailResult = smtpSend($emailCfg, $emailCfg['to_email'], $emailCfg['subject'] ?: 'MikroTik Backup Report', $emailHtml, $telegram_message);
-			}
-			if ($emailResult['success']) {
-				logToFile("✅ Уведомление отправлено на Email");
-			} else {
-				logToFile("❌ Email не отправлен: " . ($emailResult['error'] ?? 'неизвестная причина'));
-			}
-		}
-
-		logToFile("=== ЗАПЛАНИРОВАННЫЙ БЭКАП УСПЕШНО ВЫПОЛНЕН ===");
-		
-		$db->close();
-		
-	} else {
-		logToFile("=== ПРОВЕРКА ЗАВЕРШЕНА: БЭКАП НЕ ТРЕБУЕТСЯ ===");
 	}
-	
+
+	$db->close();
+
 } catch (Exception $e) {
 	$errorMsg = "КРИТИЧЕСКАЯ ОШИБКА: {$e->getMessage()}";
 	logToFile($errorMsg);

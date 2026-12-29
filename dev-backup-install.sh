@@ -42,12 +42,13 @@ services:
     image: bolgov0zero/mikrotik-backup:dev
     container_name: mikrotik-backup
     restart: always
+    environment:
+      - TZ=Europe/Moscow
     ports:
       - "80:80"
     volumes:
       - backup_data:/var/www/html/backup
       - db_data:/var/www/html/db
-    restart: unless-stopped
 
 volumes:
   backup_data:

@@ -9,6 +9,7 @@ on:
       - 'www/**'
       - 'cronfile'
       - 'Dockerfile'
+      - 'apache-security.conf'
       - 'version.json'
 
 jobs:

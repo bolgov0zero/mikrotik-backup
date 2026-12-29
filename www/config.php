@@ -1,9 +1,15 @@
 <?php
-// Устанавливаем временную зону сервера в самом начале
-date_default_timezone_set('Europe/Moscow');
+// Часовой пояс: переменная окружения TZ, по умолчанию Europe/Moscow.
+// Cron не наследует окружение контейнера, поэтому значение дублируется в файле.
+$appTimezone = getenv('TZ') ?: trim((string)@file_get_contents('/etc/app_timezone'));
+if (!in_array($appTimezone, timezone_identifiers_list(DateTimeZone::ALL_WITH_BC), true)) {
+	$appTimezone = 'Europe/Moscow';
+}
+date_default_timezone_set($appTimezone);
 
 // Запускаем сессию только если она еще не запущена1
 if (session_status() == PHP_SESSION_NONE) {
+	session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax']);
 	session_start();
 }
 
@@ -17,7 +23,7 @@ function formatDbDateTime($dbTimestamp) {
 	// Создаем объект DateTime с указанием что время из базы в UTC
 	$utcTime = new DateTime($dbTimestamp, new DateTimeZone('UTC'));
 	// Конвертируем в локальную временную зону
-	$localTime = $utcTime->setTimezone(new DateTimeZone('Europe/Moscow'));
+	$localTime = $utcTime->setTimezone(new DateTimeZone(date_default_timezone_get()));
 	return $localTime->format('d.m.Y H:i');
 }
 
@@ -47,6 +53,19 @@ function initDatabase() {
 		model TEXT,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	)');
+	
+	// Версии RouterOS, найденные при последней проверке обновлений (добавлены в 3.1.0)
+	$columns = [];
+	$info = $db->query('PRAGMA table_info(devices)');
+	while ($column = $info->fetchArray(SQLITE3_ASSOC)) {
+		$columns[] = $column['name'];
+	}
+	foreach (['ros_version' => 'TEXT', 'latest_version' => 'TEXT', 'update_checked_at' => 'DATETIME'] as $name => $type) {
+		if (!in_array($name, $columns, true)) {
+			// ошибка возможна, только если колонку уже добавил параллельный запрос (cron)
+			@$db->exec("ALTER TABLE devices ADD COLUMN {$name} {$type}");
+		}
+	}
 	
 	$db->exec('CREATE TABLE IF NOT EXISTS backups (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -305,6 +324,24 @@ function isAuthenticated() {
 function redirectToLogin() {
 	header('Location: auth.php');
 	exit;
+}
+
+// Доступ только после входа и смены стандартного пароля
+function requireAuth() {
+	if (!isAuthenticated()) {
+		redirectToLogin();
+	}
+	if (!empty($_SESSION['must_change_password'])) {
+		header('Location: index.php?page=settings');
+		exit;
+	}
+}
+
+function csrfToken() {
+	if (empty($_SESSION['csrf_token'])) {
+		$_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+	}
+	return $_SESSION['csrf_token'];
 }
 
 // Функция для логирования действий
@@ -667,6 +704,51 @@ function mikrotikReboot($device) {
 	];
 }
 
+// «7.16.2 (stable)» → «7.16.2»
+function cleanRosVersion($version) {
+	$version = trim(preg_replace('/\s*\(.*\)\s*$/', '', (string)$version));
+	return $version === 'Unknown' ? '' : $version;
+}
+
+// Сохраняет установленную и доступную версии RouterOS; пустые значения не затирают известные
+function saveDeviceVersions($db, $deviceId, $installed, $latest) {
+	$stmt = $db->prepare('UPDATE devices SET
+		ros_version = COALESCE(NULLIF(?, \'\'), ros_version),
+		latest_version = COALESCE(NULLIF(?, \'\'), latest_version),
+		update_checked_at = CASE WHEN ? != \'\' THEN CURRENT_TIMESTAMP ELSE update_checked_at END
+		WHERE id = ?');
+	$latest = cleanRosVersion($latest);
+	$stmt->bindValue(1, cleanRosVersion($installed), SQLITE3_TEXT);
+	$stmt->bindValue(2, $latest, SQLITE3_TEXT);
+	$stmt->bindValue(3, $latest, SQLITE3_TEXT);
+	$stmt->bindValue(4, $deviceId, SQLITE3_INTEGER);
+	$stmt->execute();
+}
+
+// Проверка обновлений вместе с бэкапом: ошибка проверки бэкап не портит
+function checkDeviceUpdates($db, $device) {
+	$result = mikrotikCheckForUpdates($device);
+	if ($result['success']) {
+		saveDeviceVersions($db, $device['id'], $result['installed_version'], $result['latest_version']);
+	}
+	return $result;
+}
+
+// Включение и выключение каналов уведомлений отдельно от их настроек
+function setChannelEnabled($db, $channel, $enabled) {
+	$enabled = $enabled ? 1 : 0;
+	if ($channel === 'telegram') {
+		$db->exec("UPDATE telegram_settings SET enabled = {$enabled}, updated_at = CURRENT_TIMESTAMP WHERE id = 1");
+	} elseif ($channel === 'email') {
+		$db->exec("UPDATE email_settings SET enabled = {$enabled}, updated_at = CURRENT_TIMESTAMP WHERE id = 1");
+	} elseif ($channel === 'template') {
+		setSetting($db, 'custom_template_enabled', (string)$enabled);
+	} else {
+		return false;
+	}
+	return true;
+}
+
 // Функция для создания бэкапа через SSH
 function createMikrotikBackup($device, $type) {
 	if (!function_exists('ssh2_connect')) {
@@ -686,7 +768,9 @@ function createMikrotikBackup($device, $type) {
 	$remote_file = $type === 'full' ? 'webfig-backup.backup' : 'webfig-export.rsc';
 	$backup_dir = $type === 'full' ? '/var/www/html/backup/bkp/' : '/var/www/html/backup/rsc/';
 	$timestamp = date('Y-m-d_His');
-	$local_file = $backup_dir . $device['name'] . '_' . $timestamp . 
+	// Убираем из имени всё, что не годится для имени файла (в том числе «/»)
+	$safeName = ltrim(preg_replace('/[^\p{L}\p{N}._ -]+/u', '_', $device['name']), '.') ?: 'device';
+	$local_file = $backup_dir . $safeName . '_' . $timestamp . 
 				 ($type === 'full' ? '.backup' : '.rsc');
 	
 	// Создаем директорию если не существует
@@ -757,7 +841,8 @@ function createMikrotikBackup($device, $type) {
 }
 
 // Функция для массового создания бэкапов (улучшенная версия)
-function createMassBackup($db) {
+function createMassBackup($db, ?callable $log = null) {
+	$log = $log ?? function ($message) {};
 	// Сначала считываем все устройства в массив, чтобы закрыть read-курсор
 	// до начала write-операций (иначе SQLite блокируется)
 	$devicesResult = $db->query('SELECT * FROM devices');
@@ -775,6 +860,7 @@ function createMassBackup($db) {
 	foreach ($devicesList as $device) {
 		$processedDevices[] = $device['name'];
 		$deviceHasError = false;
+		$log("Обработка устройства: {$device['name']} ({$device['ip']}:{$device['port']})");
 		
 		// Создаем полный бэкап
 		$fullResult = createMikrotikBackup($device, 'full');
@@ -784,9 +870,16 @@ function createMassBackup($db) {
 			$stmt->bindValue(2, 'full', SQLITE3_TEXT);
 			$stmt->bindValue(3, $fullResult['filename'], SQLITE3_TEXT);
 			$stmt->bindValue(4, $fullResult['ros_version'], SQLITE3_TEXT);
-			$stmt->execute();
-			$successCount++;
+			if ($stmt->execute()) {
+				$successCount++;
+				$log("  ✓ Полный бэкап: {$fullResult['filename']}");
+			} else {
+				$errorCount++;
+				$deviceHasError = true;
+				$log("  ✗ Полный бэкап: ошибка записи в БД");
+			}
 		} else {
+			$log("  ✗ Полный бэкап: {$fullResult['error']}");
 			$errorCount++;
 			$deviceHasError = true;
 		}
@@ -802,11 +895,27 @@ function createMassBackup($db) {
 			$stmt->bindValue(2, 'config', SQLITE3_TEXT);
 			$stmt->bindValue(3, $configResult['filename'], SQLITE3_TEXT);
 			$stmt->bindValue(4, $configResult['ros_version'], SQLITE3_TEXT);
-			$stmt->execute();
-			$successCount++;
+			if ($stmt->execute()) {
+				$successCount++;
+				$log("  ✓ Экспорт конфигурации: {$configResult['filename']}");
+			} else {
+				$errorCount++;
+				$deviceHasError = true;
+				$log("  ✗ Экспорт конфигурации: ошибка записи в БД");
+			}
 		} else {
+			$log("  ✗ Экспорт конфигурации: {$configResult['error']}");
 			$errorCount++;
 			$deviceHasError = true;
+		}
+
+		// Заодно проверяем обновления RouterOS, если устройство отвечает
+		if ($fullResult['success'] || $configResult['success']) {
+			saveDeviceVersions($db, $device['id'], ($configResult['ros_version'] ?? $fullResult['ros_version'] ?? ''), '');
+			$check = checkDeviceUpdates($db, $device);
+			if ($check['success'] && $check['ros_update_available']) {
+				$log("  ↑ Доступна RouterOS {$check['latest_version']}");
+			}
 		}
 
 		if ($deviceHasError) {
@@ -956,10 +1065,53 @@ function saveCustomTemplate($db, $enabled, $body, $errorBlock = '') {
 	setSetting($db, 'custom_template_error_block', $errorBlock);
 }
 
+// Уведомления о результате массового бэкапа (Telegram и Email)
+function sendBackupReport($db, $title, $result, ?callable $log = null) {
+	$log = $log ?? function ($message) {};
+	$successCount  = $result['success_count'];
+	$errorCount    = $result['error_count'];
+	$failedDevices = $result['failed_devices'];
+	$deviceCount   = count($result['processed_devices']);
+
+	$message  = "<b>{$title}</b>\n";
+	$message .= "<b>Время:</b> <i>" . date('Y-m-d H:i:s') . "</i>\n\n";
+	$message .= "<blockquote><b>Успешно:</b> <i>{$successCount}</i>\n";
+	$message .= "<b>Ошибок:</b> <i>{$errorCount}</i></blockquote>\n";
+	if ($errorCount > 0 && !empty($failedDevices)) {
+		$names = array_map(fn($d) => '<i>' . htmlspecialchars($d, ENT_NOQUOTES) . '</i>', $failedDevices);
+		$message .= "\n<b>ВНИМАНИЕ!</b>\n<i>Есть ошибки при выполнении бэкапа!</i>\n\n";
+		$message .= "<b>Устройства с ошибками:</b>\n";
+		$message .= "<blockquote>" . implode(', ', $names) . "</blockquote>";
+	}
+
+	$log(sendTelegramNotification($message)
+		? "✅ Уведомление отправлено в Telegram"
+		: "ℹ️ Уведомление в Telegram не отправлено (возможно, не настроено)");
+
+	$emailCfg = getEmailSettings($db);
+	if (!$emailCfg['enabled'] || empty($emailCfg['host']) || empty($emailCfg['to_email'])) {
+		$log("ℹ️ Email не отправлен: уведомления отключены или не настроены");
+		return;
+	}
+
+	$subject   = $emailCfg['subject'] ?: 'MikroTik Backup Report';
+	$customTpl = getCustomTemplate($db);
+	if ($customTpl['enabled'] && !empty($customTpl['body'])) {
+		$html = applyCustomTemplate($customTpl['body'], $successCount, $errorCount, $deviceCount, $failedDevices, $customTpl['error_block']);
+		$sent = smtpSend($emailCfg, $emailCfg['to_email'], $subject, $html);
+	} else {
+		$html = buildBackupEmailBody($successCount, $errorCount, $failedDevices, $deviceCount);
+		$sent = smtpSend($emailCfg, $emailCfg['to_email'], $subject, $html, $message);
+	}
+	$log($sent['success']
+		? "✅ Уведомление отправлено на Email"
+		: "❌ Email не отправлен: " . ($sent['error'] ?? 'неизвестная причина'));
+}
+
 function applyCustomTemplate($template, $successCount, $errorCount, $deviceCount = 0, $failedDevices = [], $errorBlockTemplate = '') {
 	$errorBlock = '';
 	if ($errorCount > 0 && !empty($failedDevices) && !empty($errorBlockTemplate)) {
-		$failedList = implode("\n", $failedDevices);
+		$failedList = implode("\n", array_map(fn($d) => htmlspecialchars($d, ENT_NOQUOTES), $failedDevices));
 		// Убираем переносы сразу внутри тегов, чтобы в цитате не было пустых строк сверху и снизу
 		$errorBlockTemplate = preg_replace('~(<(?:blockquote|i|b)>)\R+|\R+(?=</(?:blockquote|i|b)>)~i', '$1', $errorBlockTemplate);
 		$errorBlock = str_replace('{{failed_devices}}', $failedList, $errorBlockTemplate);

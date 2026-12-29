@@ -41,6 +41,8 @@ services:
     image: bolgov0zero/mikrotik-backup:latest
     container_name: mikrotik-backup
     restart: always
+    environment:
+      - TZ=Europe/Moscow
     ports:
       - "80:80"
     volumes:
